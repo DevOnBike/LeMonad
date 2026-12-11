@@ -13,7 +13,7 @@ The core design goal is zero heap allocation for the result itself (`readonly re
 
 - `Sources/Main/` — the library (project `Main.csproj`, assembly/package `DevOnBike.LeMonad`, root namespace `DevOnBike.LeMonad`)
   - `Result.cs` — the `Result<TValue, TError>` struct (factories, implicit operators, `Match`/`Switch`, `Map`/`MapError`/`Bind`, LINQ `Select`/`SelectMany`) plus the non-generic static `Result` class (`Try`, `TryAsync`)
-  - `ResultExtensions.cs` — extension methods: async bridges over `Task<Result<...>>` (`MapAsync`, `BindAsync`, `TapAsync`, `EnsureAsync`, `MatchAsync`, `ToResultAsync`, ...), async pipeline starters on plain `Result`, and `Combine`
+  - `ResultExtensions.cs` — extension methods: async bridges over `Task<Result<...>>` (`MapAsync`, `BindAsync`, `TapAsync`, `EnsureAsync`, `MatchAsync`, `ToResultAsync`, ...), async pipeline starters on plain `Result`, recovery (`Compensate`, `OrElse`), and `Combine`
   - `Unit.cs` — `Unit` type for operations with no meaningful value
   - `ResultUnion.cs` — .NET 11+ only (`#if NET11_0_OR_GREATER`): `Success<T>`/`Failure<E>` case
     records, the C# 15 `union ResultUnion<TValue, TError>`, and `AsUnion`/`AsUnionAsync`/`ToResult`

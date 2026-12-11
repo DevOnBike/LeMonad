@@ -442,5 +442,100 @@
 
             return Result<IReadOnlyList<T>, IReadOnlyList<TError>>.Success(values);
         }
+
+        // =======================================================================
+        // 5. RECOVERY / COMPENSATION
+        // =======================================================================
+
+        /// <summary>
+        /// Compensate: handles the error by producing a replacement result - recover to Success
+        /// or re-fail with a (possibly different) error type. A success passes through unchanged.
+        /// </summary>
+        public static Result<T, F> Compensate<T, TError, F>(
+            this Result<T, TError> result,
+            Func<TError, Result<T, F>> compensator)
+        {
+            if (result.IsSuccess)
+            {
+                return Result<T, F>.Success(result.Value);
+            }
+
+            return compensator(result.Error);
+        }
+
+        /// <summary>
+        /// Asynchronous Compensate: awaits the task, then handles the error with a synchronous compensator.
+        /// </summary>
+        public static async Task<Result<T, F>> CompensateAsync<T, TError, F>(
+            this Task<Result<T, TError>> resultTask,
+            Func<TError, Result<T, F>> compensator,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            return result.Compensate(compensator);
+        }
+
+        /// <summary>
+        /// Asynchronous Compensate: awaits the task, then handles the error with an asynchronous,
+        /// cancellation-aware compensator (e.g. retry against a secondary source).
+        /// </summary>
+        public static async Task<Result<T, F>> CompensateAsync<T, TError, F>(
+            this Task<Result<T, TError>> resultTask,
+            Func<TError, CancellationToken, Task<Result<T, F>>> compensator,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            if (result.IsSuccess)
+            {
+                return Result<T, F>.Success(result.Value);
+            }
+
+            return await compensator(result.Error, token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// OrElse: replaces a failure with a fallback value, staying in the Result world.
+        /// </summary>
+        public static Result<T, TError> OrElse<T, TError>(
+            this Result<T, TError> result,
+            T fallbackValue)
+        {
+            if (result.IsSuccess)
+            {
+                return result;
+            }
+
+            return Result<T, TError>.Success(fallbackValue);
+        }
+
+        /// <summary>
+        /// OrElse: replaces a failure with a fallback value produced lazily from the error.
+        /// </summary>
+        public static Result<T, TError> OrElse<T, TError>(
+            this Result<T, TError> result,
+            Func<TError, T> fallbackFactory)
+        {
+            if (result.IsSuccess)
+            {
+                return result;
+            }
+
+            return Result<T, TError>.Success(fallbackFactory(result.Error));
+        }
+
+        /// <summary>
+        /// Asynchronous OrElse: awaits the task, then replaces a failure with a fallback value.
+        /// </summary>
+        public static async Task<Result<T, TError>> OrElseAsync<T, TError>(
+            this Task<Result<T, TError>> resultTask,
+            T fallbackValue,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            return result.OrElse(fallbackValue);
+        }
     }
 }

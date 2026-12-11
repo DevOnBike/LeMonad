@@ -66,6 +66,20 @@ var combined = new[] { ValidateName(dto), ValidateAge(dto), ValidateEmail(dto) }
     .Combine();   // Success with all values, or Failure with ALL errors (no short-circuit)
 ```
 
+### Recovering from failures
+
+`Compensate` handles the error with full control (recover, or re-fail with a different error type);
+`OrElse` is the simple fallback-value case:
+
+```csharp
+var user = await LoadFromPrimaryAsync(id)
+    .CompensateAsync((err, ct) => LoadFromReplicaAsync(id, ct), token) // retry elsewhere
+    .OrElseAsync(User.Guest, token);                                   // last resort: a default
+
+Result<Config, StartupError> config = LoadConfig()
+    .Compensate(ioError => Result<Config, StartupError>.Failure(StartupError.From(ioError)));
+```
+
 ### Async pipelines
 
 Every async extension takes an optional `CancellationToken` and flows it through the chain:
@@ -133,6 +147,7 @@ Result<Unit, Error> Save(Order order)
 | `Select`, `SelectMany` | LINQ query syntax support |
 | `Tap`, `TapError` | Side effects without breaking the chain |
 | `Ensure` | Validate a value or an existing result against a predicate |
+| `Compensate`, `OrElse` | Recover from a failure: replacement result (possibly new error type) or fallback value |
 | `Result.Try`, `Result.TryAsync` | Capture thrown exceptions as `Result<T, Exception>` (cancellation propagates) |
 | `AsUnion`, `AsUnionAsync`, `ToResult` | .NET 11+ only: convert to/from the C# 15 union view (`ResultUnion<T, E>`) |
 | `Combine` | Aggregate many results into one; collects **all** errors |
