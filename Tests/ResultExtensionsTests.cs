@@ -395,5 +395,501 @@
             Assert.True(result.IsSuccess);
             Assert.Equal("10", result.Value);
         }
+
+        // =======================================================================
+        // 6. SYNC RESULT -> ASYNC PIPELINE STARTERS
+        // =======================================================================
+
+        [Fact]
+        public async Task MapAsync_On_Sync_Result_Transforms_Success()
+        {
+            Result<int, string> res = 10;
+
+            var result = await res.MapAsync(async (x, ct) =>
+            {
+                await Task.Delay(1, ct);
+                return x * 2;
+            }, _ct);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(20, result.Value);
+        }
+
+        [Fact]
+        public async Task MapAsync_On_Sync_Result_Skips_Mapper_On_Failure()
+        {
+            Result<int, string> res = "Err";
+            bool executed = false;
+
+            var result = await res.MapAsync((x, ct) =>
+            {
+                executed = true;
+                return Task.FromResult(x * 2);
+            }, _ct);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal("Err", result.Error);
+            Assert.False(executed);
+        }
+
+        [Fact]
+        public async Task BindAsync_On_Sync_Result_Chains_Success()
+        {
+            Result<int, string> res = 5;
+
+            var result = await res.BindAsync(async (x, ct) =>
+            {
+                await Task.Delay(1, ct);
+                return Result<string, string>.Success($"Val: {x}");
+            }, _ct);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal("Val: 5", result.Value);
+        }
+
+        [Fact]
+        public async Task BindAsync_On_Sync_Result_ShortCircuits_On_Failure()
+        {
+            Result<int, string> res = "Input Fail";
+            bool executed = false;
+
+            var result = await res.BindAsync((x, ct) =>
+            {
+                executed = true;
+                return Task.FromResult(Result<string, string>.Success("Skipped"));
+            }, _ct);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal("Input Fail", result.Error);
+            Assert.False(executed);
+        }
+
+        // =======================================================================
+        // 7. ASYNC OVERLOADS (MapErrorAsync, TapErrorAsync, EnsureAsync, MatchAsync)
+        // =======================================================================
+
+        [Fact]
+        public async Task MapErrorAsync_AsyncMapper_Transforms_Failure()
+        {
+            var task = TaskFailure("Error");
+
+            var result = await task.MapErrorAsync(async (e, ct) =>
+            {
+                await Task.Delay(1, ct);
+                return $"New {e}";
+            }, _ct);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal("New Error", result.Error);
+        }
+
+        [Fact]
+        public async Task MapErrorAsync_AsyncMapper_Skips_On_Success()
+        {
+            var task = TaskSuccess(10);
+            bool executed = false;
+
+            var result = await task.MapErrorAsync((e, ct) =>
+            {
+                executed = true;
+                return Task.FromResult("New Error");
+            }, _ct);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(10, result.Value);
+            Assert.False(executed);
+        }
+
+        [Fact]
+        public async Task TapErrorAsync_AsyncAction_Executes_On_Failure()
+        {
+            var task = TaskFailure("Async Err");
+            string log = "";
+
+            await task.TapErrorAsync(async (e, ct) =>
+            {
+                await Task.Delay(1, ct);
+                log = e;
+            }, _ct);
+
+            Assert.Equal("Async Err", log);
+        }
+
+        [Fact]
+        public async Task TapErrorAsync_AsyncAction_Skips_On_Success()
+        {
+            var task = TaskSuccess(1);
+            bool executed = false;
+
+            await task.TapErrorAsync((e, ct) =>
+            {
+                executed = true;
+                return Task.CompletedTask;
+            }, _ct);
+
+            Assert.False(executed);
+        }
+
+        [Fact]
+        public async Task EnsureAsync_AsyncPredicate_Met()
+        {
+            var task = TaskSuccess(10);
+
+            var ensured = await task.EnsureAsync(async (x, ct) =>
+            {
+                await Task.Delay(1, ct);
+                return x > 5;
+            }, "Too low", _ct);
+
+            Assert.True(ensured.IsSuccess);
+        }
+
+        [Fact]
+        public async Task EnsureAsync_AsyncPredicate_Failed()
+        {
+            var task = TaskSuccess(1);
+
+            var ensured = await task.EnsureAsync(
+                (x, ct) => Task.FromResult(x > 5), "Too low", _ct);
+
+            Assert.False(ensured.IsSuccess);
+            Assert.Equal("Too low", ensured.Error);
+        }
+
+        [Fact]
+        public async Task EnsureAsync_AsyncPredicate_ShortCircuits_On_Failure()
+        {
+            var task = TaskFailure("Initial");
+            bool executed = false;
+
+            var ensured = await task.EnsureAsync((x, ct) =>
+            {
+                executed = true;
+                return Task.FromResult(true);
+            }, "New Error", _ct);
+
+            Assert.False(ensured.IsSuccess);
+            Assert.Equal("Initial", ensured.Error);
+            Assert.False(executed);
+        }
+
+        [Fact]
+        public async Task MatchAsync_AsyncHandlers_Success()
+        {
+            var task = TaskSuccess(100);
+
+            var res = await task.MatchAsync(
+                async (s, ct) =>
+                {
+                    await Task.Delay(1, ct);
+                    return s.ToString();
+                },
+                (e, ct) => Task.FromResult("Fail"),
+                _ct);
+
+            Assert.Equal("100", res);
+        }
+
+        [Fact]
+        public async Task MatchAsync_AsyncHandlers_Failure()
+        {
+            var task = TaskFailure("Err");
+
+            var res = await task.MatchAsync(
+                (s, ct) => Task.FromResult("Success"),
+                (e, ct) => Task.FromResult(e + "!"),
+                _ct);
+
+            Assert.Equal("Err!", res);
+        }
+
+        // =======================================================================
+        // 8. COMBINE
+        // =======================================================================
+
+        [Fact]
+        public void Combine_All_Success_Returns_All_Values()
+        {
+            var results = new[]
+            {
+                Result<int, string>.Success(1),
+                Result<int, string>.Success(2),
+                Result<int, string>.Success(3),
+            };
+
+            var combined = results.Combine();
+
+            Assert.True(combined.IsSuccess);
+            Assert.Equal(new[] { 1, 2, 3 }, combined.Value);
+        }
+
+        [Fact]
+        public void Combine_Collects_All_Errors()
+        {
+            var results = new[]
+            {
+                Result<int, string>.Success(1),
+                Result<int, string>.Failure("Err A"),
+                Result<int, string>.Failure("Err B"),
+            };
+
+            var combined = results.Combine();
+
+            Assert.False(combined.IsSuccess);
+            Assert.Equal(new[] { "Err A", "Err B" }, combined.Error);
+        }
+
+        [Fact]
+        public void Combine_Empty_Sequence_Is_Success()
+        {
+            var combined = Array.Empty<Result<int, string>>().Combine();
+
+            Assert.True(combined.IsSuccess);
+            Assert.Empty(combined.Value);
+        }
+
+        // =======================================================================
+        // 9. RECOVERY (Compensate, OrElse)
+        // =======================================================================
+
+        [Fact]
+        public void Compensate_Recovers_Failure_To_Success()
+        {
+            Result<int, string> res = "transient error";
+
+            var recovered = res.Compensate(e => Result<int, string>.Success(0));
+
+            Assert.True(recovered.IsSuccess);
+            Assert.Equal(0, recovered.Value);
+        }
+
+        [Fact]
+        public void Compensate_Can_ReFail_With_New_Error_Type()
+        {
+            Result<int, string> res = "not found";
+
+            var mapped = res.Compensate(e => Result<int, int>.Failure(404));
+
+            Assert.False(mapped.IsSuccess);
+            Assert.Equal(404, mapped.Error);
+        }
+
+        [Fact]
+        public void Compensate_Skips_Compensator_On_Success()
+        {
+            Result<int, string> res = 10;
+            bool executed = false;
+
+            var result = res.Compensate(e =>
+            {
+                executed = true;
+                return Result<int, string>.Success(0);
+            });
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(10, result.Value);
+            Assert.False(executed);
+        }
+
+        [Fact]
+        public async Task CompensateAsync_SyncCompensator_Recovers()
+        {
+            var task = TaskFailure("boom");
+
+            var result = await task.CompensateAsync(e => Result<int, string>.Success(-1), _ct);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(-1, result.Value);
+        }
+
+        [Fact]
+        public async Task CompensateAsync_AsyncCompensator_Recovers()
+        {
+            var task = TaskFailure("boom");
+
+            var result = await task.CompensateAsync(async (e, ct) =>
+            {
+                await Task.Delay(1, ct);
+                return Result<int, string>.Success(99);
+            }, _ct);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(99, result.Value);
+        }
+
+        [Fact]
+        public async Task CompensateAsync_AsyncCompensator_Skips_On_Success()
+        {
+            var task = TaskSuccess(10);
+            bool executed = false;
+
+            var result = await task.CompensateAsync((e, ct) =>
+            {
+                executed = true;
+                return Task.FromResult(Result<int, string>.Success(0));
+            }, _ct);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(10, result.Value);
+            Assert.False(executed);
+        }
+
+        [Fact]
+        public void OrElse_Value_Replaces_Failure()
+        {
+            Result<int, string> res = "err";
+
+            var result = res.OrElse(42);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(42, result.Value);
+        }
+
+        [Fact]
+        public void OrElse_Passes_Success_Through()
+        {
+            Result<int, string> res = 10;
+
+            var result = res.OrElse(42);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(10, result.Value);
+        }
+
+        [Fact]
+        public void OrElse_Factory_Receives_Error_And_Skips_On_Success()
+        {
+            Result<int, string> failure = "err";
+            Result<int, string> success = 10;
+            string? seenError = null;
+            bool calledOnSuccess = false;
+
+            var recovered = failure.OrElse(e =>
+            {
+                seenError = e;
+                return -1;
+            });
+
+            var untouched = success.OrElse(e =>
+            {
+                calledOnSuccess = true;
+                return -1;
+            });
+
+            Assert.Equal(-1, recovered.Value);
+            Assert.Equal("err", seenError);
+            Assert.Equal(10, untouched.Value);
+            Assert.False(calledOnSuccess);
+        }
+
+        [Fact]
+        public async Task OrElseAsync_Replaces_Failure()
+        {
+            var task = TaskFailure("err");
+
+            var result = await task.OrElseAsync(7, _ct);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(7, result.Value);
+        }
+
+        // =======================================================================
+        // 10. SWITCH ASYNC & TO UNIT
+        // =======================================================================
+
+        [Fact]
+        public async Task SwitchAsync_SyncActions_Executes_OnSuccess()
+        {
+            var task = TaskSuccess(10);
+            int seen = 0;
+            bool failureCalled = false;
+
+            await task.SwitchAsync(v => seen = v, e => failureCalled = true, _ct);
+
+            Assert.Equal(10, seen);
+            Assert.False(failureCalled);
+        }
+
+        [Fact]
+        public async Task SwitchAsync_SyncActions_Executes_OnFailure()
+        {
+            var task = TaskFailure("err");
+            bool successCalled = false;
+            string? seen = null;
+
+            await task.SwitchAsync(v => successCalled = true, e => seen = e, _ct);
+
+            Assert.False(successCalled);
+            Assert.Equal("err", seen);
+        }
+
+        [Fact]
+        public async Task SwitchAsync_AsyncHandlers_Executes_OnSuccess()
+        {
+            var task = TaskSuccess(10);
+            int seen = 0;
+
+            await task.SwitchAsync(
+                async (v, ct) =>
+                {
+                    await Task.Delay(1, ct);
+                    seen = v;
+                },
+                (e, ct) => Task.CompletedTask,
+                _ct);
+
+            Assert.Equal(10, seen);
+        }
+
+        [Fact]
+        public async Task SwitchAsync_AsyncHandlers_Executes_OnFailure()
+        {
+            var task = TaskFailure("err");
+            string? seen = null;
+
+            await task.SwitchAsync(
+                (v, ct) => Task.CompletedTask,
+                async (e, ct) =>
+                {
+                    await Task.Delay(1, ct);
+                    seen = e;
+                },
+                _ct);
+
+            Assert.Equal("err", seen);
+        }
+
+        [Fact]
+        public void ToUnit_Discards_Value_On_Success()
+        {
+            Result<int, string> res = 10;
+
+            var unit = res.ToUnit();
+
+            Assert.True(unit.IsSuccess);
+            Assert.Equal(Unit.Value, unit.Value);
+        }
+
+        [Fact]
+        public void ToUnit_Propagates_Error()
+        {
+            Result<int, string> res = "err";
+
+            var unit = res.ToUnit();
+
+            Assert.False(unit.IsSuccess);
+            Assert.Equal("err", unit.Error);
+        }
+
+        [Fact]
+        public async Task ToUnitAsync_Feeds_HandleFailureAsync()
+        {
+            var task = TaskFailure("fatal");
+            string? seen = null;
+
+            await task.ToUnitAsync(_ct).HandleFailureAsync(e => seen = e, _ct);
+
+            Assert.Equal("fatal", seen);
+        }
     }
 }

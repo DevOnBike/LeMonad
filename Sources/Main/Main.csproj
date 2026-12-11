@@ -1,19 +1,25 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFrameworks>net8.0;net11.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DebugType>embedded</DebugType>
     <NoWarn>$(NoWarn);1591</NoWarn>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <RootNamespace>DevOnBike.LeMonad</RootNamespace>
     <AssemblyName>DevOnBike.LeMonad</AssemblyName>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <SourceRevisionId>N/A</SourceRevisionId>
     <InformationalVersion>$(Version)+$(SourceRevisionId)</InformationalVersion>
     <PackageId>DevOnBike.LeMonad</PackageId>
-    <Version>8.0.0</Version>
+    <Version>8.1.0</Version>
     <Authors>DevOnBike</Authors>
     <Description>c# functional extensions powered by DevOnBike</Description>
+    <PackageProjectUrl>https://github.com/DevOnBike/LeMonad</PackageProjectUrl>
     <RepositoryUrl>https://github.com/DevOnBike/LeMonad</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>functional</PackageTags>
@@ -24,7 +30,6 @@
 
   <ItemGroup>
     <None Include="README.md" Pack="true" PackagePath="\" />
-    <InternalsVisibleTo Include="Tests" />
   </ItemGroup>
 
 </Project>
