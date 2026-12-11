@@ -1,5 +1,10 @@
 ﻿namespace DevOnBike.LeMonad
 {
+    /// <summary>
+    /// Extension methods for composing Result pipelines, including asynchronous bridges
+    /// over Task-wrapped results. All async methods accept an optional CancellationToken
+    /// that is propagated through the whole chain.
+    /// </summary>
     public static class ResultExtensions
     {
         // =======================================================================
@@ -7,33 +12,26 @@
         // =======================================================================
 
         /// <summary>
-        /// Asynchronous Map: Awaits the Task, then executes Map on the result.
+        /// Asynchronous Map: awaits the task, then transforms the value with a synchronous mapper.
         /// </summary>
         public static async Task<Result<U, TError>> MapAsync<T, U, TError>(
             this Task<Result<T, TError>> resultTask,
             Func<T, U> mapper,
-            CancellationToken token)
+            CancellationToken token = default)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
             return result.Map(mapper);
         }
 
-        public static async Task<Result<T, F>> MapErrorAsync<T, TError, F>(
-            this Task<Result<T, TError>> resultTask,
-            Func<TError, F> errorMapper,
-            CancellationToken token)
-        {
-            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
-            return result.MapError(errorMapper);
-        }
-
         /// <summary>
-        /// Asynchronous Map accepting a Token.
+        /// Asynchronous Map: awaits the task, then transforms the value with an asynchronous,
+        /// cancellation-aware mapper. Skipped on failure.
         /// </summary>
         public static async Task<Result<U, TError>> MapAsync<T, U, TError>(
             this Task<Result<T, TError>> resultTask,
             Func<T, CancellationToken, Task<U>> mapper,
-            CancellationToken token)
+            CancellationToken token = default)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -42,19 +40,120 @@
                 return Result<U, TError>.Failure(result.Error);
             }
 
-            // Removed explicit ThrowIfCancellationRequested
             var newValue = await mapper(result.Value, token).ConfigureAwait(false);
 
             return Result<U, TError>.Success(newValue);
         }
 
         /// <summary>
-        /// Consumes the Result (Unit). Synchronous Version.
+        /// PIPELINE START (Async Mapper): starts an asynchronous pipeline from a synchronous Result.
+        /// The mapper runs only on success.
+        /// </summary>
+        public static async Task<Result<U, TError>> MapAsync<T, U, TError>(
+            this Result<T, TError> result,
+            Func<T, CancellationToken, Task<U>> mapper,
+            CancellationToken token = default)
+        {
+            if (!result.IsSuccess)
+            {
+                return Result<U, TError>.Failure(result.Error);
+            }
+
+            var newValue = await mapper(result.Value, token).ConfigureAwait(false);
+
+            return Result<U, TError>.Success(newValue);
+        }
+
+        /// <summary>
+        /// Asynchronous MapError: awaits the task, then transforms the error with a synchronous mapper.
+        /// </summary>
+        public static async Task<Result<T, F>> MapErrorAsync<T, TError, F>(
+            this Task<Result<T, TError>> resultTask,
+            Func<TError, F> errorMapper,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            return result.MapError(errorMapper);
+        }
+
+        /// <summary>
+        /// Asynchronous MapError: awaits the task, then transforms the error with an asynchronous,
+        /// cancellation-aware mapper. Skipped on success.
+        /// </summary>
+        public static async Task<Result<T, F>> MapErrorAsync<T, TError, F>(
+            this Task<Result<T, TError>> resultTask,
+            Func<TError, CancellationToken, Task<F>> errorMapper,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            if (result.IsSuccess)
+            {
+                return Result<T, F>.Success(result.Value);
+            }
+
+            var newError = await errorMapper(result.Error, token).ConfigureAwait(false);
+
+            return Result<T, F>.Failure(newError);
+        }
+
+        /// <summary>
+        /// Asynchronous Bind: awaits the task, then chains an asynchronous, cancellation-aware
+        /// operation that can itself fail. Short-circuits on failure.
+        /// </summary>
+        public static async Task<Result<U, TError>> BindAsync<T, U, TError>(
+            this Task<Result<T, TError>> resultTask,
+            Func<T, CancellationToken, Task<Result<U, TError>>> binder,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            if (!result.IsSuccess)
+            {
+                return Result<U, TError>.Failure(result.Error);
+            }
+
+            return await binder(result.Value, token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Asynchronous Bind: awaits the task, then chains a synchronous operation that can fail.
+        /// </summary>
+        public static async Task<Result<U, TError>> BindAsync<T, U, TError>(
+            this Task<Result<T, TError>> resultTask,
+            Func<T, Result<U, TError>> binder,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            return result.Bind(binder);
+        }
+
+        /// <summary>
+        /// PIPELINE START (Async Binder): starts an asynchronous pipeline from a synchronous Result.
+        /// The binder runs only on success.
+        /// </summary>
+        public static async Task<Result<U, TError>> BindAsync<T, U, TError>(
+            this Result<T, TError> result,
+            Func<T, CancellationToken, Task<Result<U, TError>>> binder,
+            CancellationToken token = default)
+        {
+            if (!result.IsSuccess)
+            {
+                return Result<U, TError>.Failure(result.Error);
+            }
+
+            return await binder(result.Value, token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Consumes a Unit result: executes the synchronous handler only when the result is a failure.
         /// </summary>
         public static async Task HandleFailureAsync<TError>(
             this Task<Result<Unit, TError>> resultTask,
             Action<TError> onFailure,
-            CancellationToken token)
+            CancellationToken token = default)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -65,12 +164,13 @@
         }
 
         /// <summary>
-        /// Consumes the Result (Unit). Asynchronous Version with Token.
+        /// Consumes a Unit result: executes the asynchronous, cancellation-aware handler
+        /// only when the result is a failure.
         /// </summary>
         public static async Task HandleFailureAsync<TError>(
             this Task<Result<Unit, TError>> resultTask,
             Func<TError, CancellationToken, Task> onFailure,
-            CancellationToken token)
+            CancellationToken token = default)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -80,42 +180,13 @@
             }
         }
 
-        /// <summary>
-        /// BindAsync propagating the token.
-        /// </summary>
-        public static async Task<Result<U, TError>> BindAsync<T, U, TError>(
-            this Task<Result<T, TError>> resultTask,
-            Func<T, CancellationToken, Task<Result<U, TError>>> binder,
-            CancellationToken token)
-        {
-            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
-
-            if (!result.IsSuccess)
-            {
-                return Result<U, TError>.Failure(result.Error);
-            }
-
-            // Removed explicit ThrowIfCancellationRequested
-            return await binder(result.Value, token).ConfigureAwait(false);
-        }
-
-        /// <summary>
-        /// Bind version where the binding function is synchronous.
-        /// </summary>
-        public static async Task<Result<U, TError>> BindAsync<T, U, TError>(
-            this Task<Result<T, TError>> resultTask,
-            Func<T, Result<U, TError>> binder,
-            CancellationToken token)
-        {
-            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
-
-            return result.Bind(binder);
-        }
-
         // =======================================================================
         // 2. TAP / SIDE EFFECTS
         // =======================================================================
 
+        /// <summary>
+        /// Executes a side effect on the value when the result is a success. Returns the original result.
+        /// </summary>
         public static Result<T, TError> Tap<T, TError>(
             this Result<T, TError> result,
             Action<T> action)
@@ -124,6 +195,9 @@
             return result;
         }
 
+        /// <summary>
+        /// Executes a side effect on the error when the result is a failure. Returns the original result.
+        /// </summary>
         public static Result<T, TError> TapError<T, TError>(
             this Result<T, TError> result,
             Action<TError> action)
@@ -132,39 +206,13 @@
             return result;
         }
 
-        public static async Task<Result<T, TError>> TapErrorAsync<T, TError>(
-            this Task<Result<T, TError>> resultTask,
-            Action<TError> action,
-            CancellationToken token)
-        {
-            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
-            if (!result.IsSuccess) action(result.Error);
-            return result;
-        }
-
         /// <summary>
-        /// Asynchronous Tap with Token (e.g., logging to a database).
+        /// Asynchronous Tap: executes a synchronous side effect on the value when the result is a success.
         /// </summary>
         public static async Task<Result<T, TError>> TapAsync<T, TError>(
             this Task<Result<T, TError>> resultTask,
-            Func<T, CancellationToken, Task> action,
-            CancellationToken token)
-        {
-            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
-
-            if (result.IsSuccess)
-            {
-                // Removed explicit ThrowIfCancellationRequested
-                await action(result.Value, token).ConfigureAwait(false);
-            }
-
-            return result;
-        }
-
-        public static async Task<Result<T, TError>> TapAsync<T, TError>(
-            this Task<Result<T, TError>> resultTask,
             Action<T> action,
-            CancellationToken token)
+            CancellationToken token = default)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -176,10 +224,69 @@
             return result;
         }
 
+        /// <summary>
+        /// Asynchronous Tap: executes an asynchronous, cancellation-aware side effect on the value
+        /// when the result is a success (e.g. logging to a database).
+        /// </summary>
+        public static async Task<Result<T, TError>> TapAsync<T, TError>(
+            this Task<Result<T, TError>> resultTask,
+            Func<T, CancellationToken, Task> action,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            if (result.IsSuccess)
+            {
+                await action(result.Value, token).ConfigureAwait(false);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Asynchronous TapError: executes a synchronous side effect on the error when the result is a failure.
+        /// </summary>
+        public static async Task<Result<T, TError>> TapErrorAsync<T, TError>(
+            this Task<Result<T, TError>> resultTask,
+            Action<TError> action,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            if (!result.IsSuccess)
+            {
+                action(result.Error);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Asynchronous TapError: executes an asynchronous, cancellation-aware side effect on the error
+        /// when the result is a failure.
+        /// </summary>
+        public static async Task<Result<T, TError>> TapErrorAsync<T, TError>(
+            this Task<Result<T, TError>> resultTask,
+            Func<TError, CancellationToken, Task> action,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            if (!result.IsSuccess)
+            {
+                await action(result.Error, token).ConfigureAwait(false);
+            }
+
+            return result;
+        }
+
         // =======================================================================
         // 3. FACTORIES & CONVERSIONS
         // =======================================================================
 
+        /// <summary>
+        /// Lifts a plain value into a Result, validating it against the predicate.
+        /// </summary>
         public static Result<T, TError> Ensure<T, TError>(
             this T value,
             Func<T, bool> predicate,
@@ -189,6 +296,10 @@
             return Result<T, TError>.Failure(error);
         }
 
+        /// <summary>
+        /// Validates the value of a successful result against the predicate.
+        /// An existing failure short-circuits and keeps its original error.
+        /// </summary>
         public static Result<T, TError> Ensure<T, TError>(
             this Result<T, TError> result,
             Func<T, bool> predicate,
@@ -199,49 +310,137 @@
             return result;
         }
 
+        /// <summary>
+        /// Asynchronous Ensure: awaits the task, then validates the value with a synchronous predicate.
+        /// </summary>
         public static async Task<Result<T, TError>> EnsureAsync<T, TError>(
             this Task<Result<T, TError>> resultTask,
             Func<T, bool> predicate,
             TError error,
-            CancellationToken token)
+            CancellationToken token = default)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
             return result.Ensure(predicate, error);
         }
 
+        /// <summary>
+        /// Asynchronous Ensure: awaits the task, then validates the value with an asynchronous,
+        /// cancellation-aware predicate.
+        /// </summary>
+        public static async Task<Result<T, TError>> EnsureAsync<T, TError>(
+            this Task<Result<T, TError>> resultTask,
+            Func<T, CancellationToken, Task<bool>> predicate,
+            TError error,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            if (!result.IsSuccess)
+            {
+                return result;
+            }
+
+            if (!await predicate(result.Value, token).ConfigureAwait(false))
+            {
+                return Result<T, TError>.Failure(error);
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Asynchronous Match: awaits the task, then unwraps the result with synchronous handlers.
+        /// </summary>
         public static async Task<R> MatchAsync<T, TError, R>(
             this Task<Result<T, TError>> resultTask,
             Func<T, R> onSuccess,
             Func<TError, R> onFailure,
-            CancellationToken token)
+            CancellationToken token = default)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
             return result.Match(onSuccess, onFailure);
         }
 
         /// <summary>
-        /// PIPELINE START (Sync Mapper): Task<T> -> Result<U>
+        /// Asynchronous Match: awaits the task, then unwraps the result with asynchronous,
+        /// cancellation-aware handlers.
+        /// </summary>
+        public static async Task<R> MatchAsync<T, TError, R>(
+            this Task<Result<T, TError>> resultTask,
+            Func<T, CancellationToken, Task<R>> onSuccess,
+            Func<TError, CancellationToken, Task<R>> onFailure,
+            CancellationToken token = default)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            if (result.IsSuccess)
+            {
+                return await onSuccess(result.Value, token).ConfigureAwait(false);
+            }
+
+            return await onFailure(result.Error, token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// PIPELINE START (Sync Mapper): converts a plain task (Task of T) into a Result pipeline.
         /// </summary>
         public static async Task<Result<U, TError>> ToResultAsync<T, U, TError>(
             this Task<T> task,
             Func<T, Result<U, TError>> mapper,
-            CancellationToken token)
+            CancellationToken token = default)
         {
             var input = await task.WaitAsync(token).ConfigureAwait(false);
+
             return mapper(input);
         }
 
         /// <summary>
-        /// PIPELINE START (Async Mapper with Token).
+        /// PIPELINE START (Async Mapper): converts a plain task (Task of T) into a Result pipeline
+        /// using an asynchronous, cancellation-aware mapper.
         /// </summary>
         public static async Task<Result<U, TError>> ToResultAsync<T, U, TError>(
             this Task<T> task,
             Func<T, CancellationToken, Task<Result<U, TError>>> mapper,
-            CancellationToken token)
+            CancellationToken token = default)
         {
             var input = await task.WaitAsync(token).ConfigureAwait(false);
-            // Removed explicit ThrowIfCancellationRequested
+
             return await mapper(input, token).ConfigureAwait(false);
+        }
+
+        // =======================================================================
+        // 4. AGGREGATION
+        // =======================================================================
+
+        /// <summary>
+        /// Combines many results into one: Success with all values when every result succeeded,
+        /// otherwise Failure with ALL collected errors (does not short-circuit - useful for validation).
+        /// </summary>
+        public static Result<IReadOnlyList<T>, IReadOnlyList<TError>> Combine<T, TError>(
+            this IEnumerable<Result<T, TError>> results)
+        {
+            var values = new List<T>();
+            var errors = new List<TError>();
+
+            foreach (var result in results)
+            {
+                if (result.IsSuccess)
+                {
+                    values.Add(result.Value);
+                    continue;
+                }
+
+                errors.Add(result.Error);
+            }
+
+            if (errors.Count > 0)
+            {
+                return Result<IReadOnlyList<T>, IReadOnlyList<TError>>.Failure(errors);
+            }
+
+            return Result<IReadOnlyList<T>, IReadOnlyList<TError>>.Success(values);
         }
     }
 }

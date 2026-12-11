@@ -86,6 +86,29 @@ namespace DevOnBike.LeMonad.Tests
             Assert.Contains("Result is in a 'default' state", ex.Message);
         }
 
+        [Fact]
+        public void Accessing_Error_On_Default_Struct_With_ValueType_Error_Throws()
+        {
+            // Regression: with a value-type TError the old 'is not null' guard
+            // silently returned default(TError) instead of throwing.
+            Result<int, int> result = default;
+
+            Assert.False(result.IsSuccess);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => result.Error);
+
+            Assert.Contains("Result is in a 'default' state", ex.Message);
+        }
+
+        [Fact]
+        public void Explicit_Failure_With_Default_ValueType_Error_Is_Accessible()
+        {
+            var result = Result<int, int>.Failure(0);
+
+            Assert.False(result.IsSuccess);
+            Assert.Equal(0, result.Error);
+        }
+
         // =======================================================================
         // 3. FUNCTIONAL CORE METHODS
         // =======================================================================
@@ -289,6 +312,66 @@ namespace DevOnBike.LeMonad.Tests
             Assert.False(query.IsSuccess);
             Assert.Equal("Error 2", query.Error);
             Assert.False(projectorCalled);
+        }
+
+        // =======================================================================
+        // 6. TRY (Exception bridge)
+        // =======================================================================
+
+        [Fact]
+        public void Try_Returns_Success_When_No_Exception()
+        {
+            var result = Result.Try(() => 42);
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(42, result.Value);
+        }
+
+        [Fact]
+        public void Try_Captures_Exception_As_Failure()
+        {
+            var result = Result.Try<int>(() => throw new InvalidOperationException("boom"));
+
+            Assert.False(result.IsSuccess);
+            Assert.IsType<InvalidOperationException>(result.Error);
+            Assert.Equal("boom", result.Error.Message);
+        }
+
+        [Fact]
+        public async Task TryAsync_Returns_Success_When_No_Exception()
+        {
+            var result = await Result.TryAsync(async ct =>
+            {
+                await Task.Delay(1, ct);
+                return 42;
+            });
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(42, result.Value);
+        }
+
+        [Fact]
+        public async Task TryAsync_Captures_Exception_As_Failure()
+        {
+            var result = await Result.TryAsync<int>(
+                ct => throw new ArgumentException("bad"));
+
+            Assert.False(result.IsSuccess);
+            Assert.IsType<ArgumentException>(result.Error);
+        }
+
+        [Fact]
+        public async Task TryAsync_Propagates_Cancellation()
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                Result.TryAsync(async ct =>
+                {
+                    ct.ThrowIfCancellationRequested();
+                    return await Task.FromResult(1);
+                }, cts.Token));
         }
     }
 }

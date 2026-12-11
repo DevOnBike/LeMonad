@@ -1,3 +1,150 @@
 # LeMonad
 
-all about functional c# language extensions
+[![Tests](https://github.com/DevOnBike/LeMonad/actions/workflows/build.yml/badge.svg)](https://github.com/DevOnBike/LeMonad/actions/workflows/build.yml)
+[![NuGet](https://img.shields.io/nuget/v/DevOnBike.LeMonad.svg)](https://www.nuget.org/packages/DevOnBike.LeMonad)
+
+Functional C# extensions: a lightweight, allocation-friendly `Result<TValue, TError>` monad for .NET 8+, with async pipeline support.
+
+- **Zero dependencies** — one small assembly.
+- **`readonly record struct`** — no heap allocation for the result itself, value equality for free.
+- **Explicit error handling** — no exceptions for control flow; `Match` forces you to handle both paths.
+- **Async-first pipelines** — extensions over `Task<Result<...>>` with `CancellationToken` propagated through the whole chain.
+- **LINQ query syntax** — `from x in result ...` just works.
+- **C# 15 discriminated unions** — on .NET 11+, `AsUnion()` gives you an exhaustively-matched union view.
+
+## Installation
+
+```shell
+dotnet add package DevOnBike.LeMonad
+```
+
+## Quick start
+
+```csharp
+using DevOnBike.LeMonad;
+
+Result<User, string> FindUser(int id) =>
+    id > 0
+        ? new User(id)              // implicit conversion -> Success
+        : "Invalid id";             // implicit conversion -> Failure
+
+var message = FindUser(42).Match(
+    onSuccess: user => $"Hello, user {user.Id}!",
+    onFailure: error => $"Oops: {error}");
+```
+
+### Transforming and chaining
+
+```csharp
+Result<int, string> parsed = input.Ensure(s => s.Length > 0, "Input is empty")
+    .Bind(s => int.TryParse(s, out var n)
+        ? Result<int, string>.Success(n)
+        : Result<int, string>.Failure("Not a number"))
+    .Map(n => n * 2)                          // transform the value
+    .MapError(e => $"Validation failed: {e}") // translate the error
+    .Tap(n => Console.WriteLine($"Got {n}")); // side effect, success only
+```
+
+### Exceptions bridge
+
+Wrap exception-throwing code at the edge of your pipeline:
+
+```csharp
+Result<Config, Exception> config = Result.Try(() => JsonSerializer.Deserialize<Config>(json)!);
+
+Result<string, Exception> body = await Result.TryAsync(
+    (ct) => httpClient.GetStringAsync(url, ct), token);
+// OperationCanceledException is NOT captured — cancellation propagates.
+```
+
+### Combining results (validation)
+
+```csharp
+var combined = new[] { ValidateName(dto), ValidateAge(dto), ValidateEmail(dto) }
+    .Combine();   // Success with all values, or Failure with ALL errors (no short-circuit)
+```
+
+### Async pipelines
+
+Every async extension takes an optional `CancellationToken` and flows it through the chain:
+
+```csharp
+var result = await LoadOrderAsync(orderId)                    // Task<Order>
+    .ToResultAsync(order => Validate(order), token)           // start the pipeline
+    .BindAsync((order, ct) => ReserveStockAsync(order, ct), token)
+    .MapAsync(reservation => reservation.Id, token)
+    .TapErrorAsync(error => _logger.LogWarning(error), token);
+
+await ProcessAsync(token)                                      // Task<Result<Unit, Error>>
+    .HandleFailureAsync(error => Alert(error), token);
+```
+
+### LINQ query syntax
+
+```csharp
+Result<int, string> total =
+    from price in GetPrice(productId)
+    from discount in GetDiscount(customerId)
+    select price - discount;    // short-circuits on the first failure
+```
+
+### Discriminated unions (.NET 11+)
+
+On .NET 11 the package additionally exposes a C# 15 `union` view of the result, so the
+compiler enforces exhaustive matching (CS8509 when a case is missing):
+
+```csharp
+var message = FindUser(42).AsUnion() switch
+{
+    Success<User> s => $"Hello, {s.Value.Id}!",
+    Failure<string> f => $"Oops: {f.Error}",
+};
+
+// Task<Result<...>> pipelines: await ...AsUnionAsync(token), then switch.
+// Back to the struct world: union.ToResult()
+```
+
+Notes: converting to the union allocates the case object (`Success<T>` / `Failure<E>` are records) —
+stay with `Match` on the struct where allocations matter. The union view also sidesteps the
+implicit-conversion ambiguity of `Result<T, T>`.
+
+### Unit
+
+Use `Unit` when an operation has no meaningful return value but you still want a `Result`:
+
+```csharp
+Result<Unit, Error> Save(Order order)
+{
+    // ...
+    return Unit.Value;
+}
+```
+
+## API overview
+
+| Member | Purpose |
+|---|---|
+| `Result<T, E>.Success / Failure` | Factory methods (implicit conversions also available) |
+| `IsSuccess`, `Value`, `Error` | State access; `Value`/`Error` throw when accessed on the wrong side |
+| `Match`, `Switch` | Exhaustive handling of both paths (with / without return value) |
+| `Map`, `MapError`, `Bind` | Transform value, transform error, chain fallible operations |
+| `Select`, `SelectMany` | LINQ query syntax support |
+| `Tap`, `TapError` | Side effects without breaking the chain |
+| `Ensure` | Validate a value or an existing result against a predicate |
+| `Result.Try`, `Result.TryAsync` | Capture thrown exceptions as `Result<T, Exception>` (cancellation propagates) |
+| `AsUnion`, `AsUnionAsync`, `ToResult` | .NET 11+ only: convert to/from the C# 15 union view (`ResultUnion<T, E>`) |
+| `Combine` | Aggregate many results into one; collects **all** errors |
+| `*Async` extensions | `MapAsync`, `MapErrorAsync`, `BindAsync`, `TapAsync`, `TapErrorAsync`, `EnsureAsync`, `MatchAsync`, `ToResultAsync`, `HandleFailureAsync` over `Task<Result<...>>`, each with sync and async (cancellation-aware) variants; `MapAsync`/`BindAsync` can also start an async pipeline from a plain `Result` |
+
+> Note: when `TValue` and `TError` are the same type (e.g. `Result<string, string>`), the implicit conversions are ambiguous — use the explicit `Success` / `Failure` factories.
+
+## Building
+
+```shell
+dotnet build
+dotnet test
+```
+
+## License
+
+[MIT](LICENSE)

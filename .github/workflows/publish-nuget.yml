@@ -11,13 +11,21 @@ jobs:
   publish:
     runs-on: ubuntu-latest
 
+    # Required for Trusted Publishing: the job exchanges its GitHub OIDC token
+    # for a short-lived nuget.org API key (no long-lived key in secrets).
+    permissions:
+      contents: read
+      id-token: write
+
     steps:
     - uses: actions/checkout@v4
 
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8.x
+        dotnet-version: |
+          8.0.x
+          11.0.x
 
     - name: Get commit hash
       id: vars
@@ -35,15 +43,21 @@ jobs:
     - name: Pack
       run: |
         VERSION_ARG=""
-        
+
         if [ -n "${{ inputs.version }}" ]; then
           VERSION_ARG="-p:Version=${{ inputs.version }}"
           echo "Packing with specific version: ${{ inputs.version }}"
         else
           echo "Packing with version from .csproj file."
         fi
-        
+
         dotnet pack -c Release --no-build -p:RepositoryCommit=${{ github.sha }} --output ./packages $VERSION_ARG
 
+    - name: NuGet login (Trusted Publishing)
+      uses: NuGet/login@v1
+      id: login
+      with:
+        user: ${{ secrets.NUGET_USER }}
+
     - name: Push to NuGet.org
-      run: dotnet nuget push "./packages/*.nupkg" --api-key ${{ secrets.NUGET_API_KEY }} --source "https://api.nuget.org/v3/index.json"
+      run: dotnet nuget push "./packages/*.nupkg" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source "https://api.nuget.org/v3/index.json"
