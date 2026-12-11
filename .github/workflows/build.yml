@@ -74,24 +74,3 @@ jobs:
       run: dotnet build -c Release --no-restore 
     - name: Test
       run: dotnet test -c Release --no-build --verbosity normal
-
-  mac:
-    runs-on: macos-latest
-
-    steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-
-    - name: Set up .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: |
-          8.0.x
-          11.0.x
-
-    - name: Restore dependencies
-      run: dotnet restore
-    - name: Build
-      run: dotnet build -c Release --no-restore 
-    - name: Test
-      run: dotnet test -c Release --no-build --verbosity normal
