@@ -35,7 +35,7 @@ jobs:
       run: dotnet restore
 
     - name: Build
-      run: dotnet build -c Release --no-restore -p:SourceRevisionId=${{ steps.vars.outputs.sha_short }}
+      run: dotnet build -c Release --no-restore -p:ContinuousIntegrationBuild=true -p:SourceRevisionId=${{ steps.vars.outputs.sha_short }}
 
     - name: Test
       run: dotnet test -c Release --no-build --verbosity normal

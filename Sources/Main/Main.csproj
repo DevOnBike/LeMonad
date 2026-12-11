@@ -4,8 +4,13 @@
     <TargetFrameworks>net8.0;net11.0</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DebugType>embedded</DebugType>
     <NoWarn>$(NoWarn);1591</NoWarn>
+    <IsTrimmable>true</IsTrimmable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
     <RootNamespace>DevOnBike.LeMonad</RootNamespace>
     <AssemblyName>DevOnBike.LeMonad</AssemblyName>
     <SourceRevisionId>N/A</SourceRevisionId>
@@ -14,6 +19,7 @@
     <Version>8.1.0</Version>
     <Authors>DevOnBike</Authors>
     <Description>c# functional extensions powered by DevOnBike</Description>
+    <PackageProjectUrl>https://github.com/DevOnBike/LeMonad</PackageProjectUrl>
     <RepositoryUrl>https://github.com/DevOnBike/LeMonad</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <PackageTags>functional</PackageTags>
