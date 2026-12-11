@@ -20,6 +20,8 @@ The core design goal is zero heap allocation for the result itself (`readonly re
     conversions. The union is a compiler-generated wrapper type: inspect it with pattern matching,
     not reflection (`Assert.IsType` sees `ResultUnion<,>`). Converting to the union allocates.
 - `Tests/` — xUnit tests (`DevOnBike.LeMonad.Tests`), one test class per source file
+- `Benchmarks/` — BenchmarkDotNet project backing the zero-allocation claim
+  (`dotnet run -c Release --project Benchmarks`); not packed, not run in CI
 
 ## Commands
 
@@ -33,7 +35,8 @@ dotnet pack Sources/Main/Main.csproj -c Release   # build the NuGet package
 
 - Every public API change needs matching tests in `Tests/`; keep the existing naming style
   (`Method_Scenario_Expectation`) and section banners.
-- All async extension methods take a `CancellationToken token = default` parameter and await with
+- All async extension methods take a REQUIRED `CancellationToken` parameter (never `= default` —
+  owner's explicit decision: callers must consciously pass a token) and await with
   `.WaitAsync(token).ConfigureAwait(false)` — follow that pattern for new overloads.
 - `<Nullable>enable</Nullable>` is on in both projects — keep annotations accurate; the struct's
   private fields are `TValue?`/`TError?` with `!` at guarded access points.

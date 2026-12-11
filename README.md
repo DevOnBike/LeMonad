@@ -82,7 +82,7 @@ Result<Config, StartupError> config = LoadConfig()
 
 ### Async pipelines
 
-Every async extension takes an optional `CancellationToken` and flows it through the chain:
+Every async extension takes an explicit `CancellationToken` and flows it through the chain:
 
 ```csharp
 var result = await LoadOrderAsync(orderId)                    // Task<Order>
@@ -143,6 +143,7 @@ Result<Unit, Error> Save(Order order)
 | `Result<T, E>.Success / Failure` | Factory methods (implicit conversions also available) |
 | `IsSuccess`, `Value`, `Error` | State access; `Value`/`Error` throw when accessed on the wrong side |
 | `Match`, `Switch` | Exhaustive handling of both paths (with / without return value) |
+| `TryGetValue`, `TryGetError`, `GetValueOrDefault` | Exception-free access for imperative code |
 | `Map`, `MapError`, `Bind` | Transform value, transform error, chain fallible operations |
 | `Select`, `SelectMany` | LINQ query syntax support |
 | `Tap`, `TapError` | Side effects without breaking the chain |
@@ -151,7 +152,8 @@ Result<Unit, Error> Save(Order order)
 | `Result.Try`, `Result.TryAsync` | Capture thrown exceptions as `Result<T, Exception>` (cancellation propagates) |
 | `AsUnion`, `AsUnionAsync`, `ToResult` | .NET 11+ only: convert to/from the C# 15 union view (`ResultUnion<T, E>`) |
 | `Combine` | Aggregate many results into one; collects **all** errors |
-| `*Async` extensions | `MapAsync`, `MapErrorAsync`, `BindAsync`, `TapAsync`, `TapErrorAsync`, `EnsureAsync`, `MatchAsync`, `ToResultAsync`, `HandleFailureAsync` over `Task<Result<...>>`, each with sync and async (cancellation-aware) variants; `MapAsync`/`BindAsync` can also start an async pipeline from a plain `Result` |
+| `ToUnit` | Discard the value, keep only success/failure (`Result<Unit, E>`) |
+| `*Async` extensions | `MapAsync`, `MapErrorAsync`, `BindAsync`, `TapAsync`, `TapErrorAsync`, `EnsureAsync`, `MatchAsync`, `SwitchAsync`, `ToResultAsync`, `ToUnitAsync`, `HandleFailureAsync` over `Task<Result<...>>`, each with sync and async (cancellation-aware) variants; `MapAsync`/`BindAsync` can also start an async pipeline from a plain `Result` |
 
 > Note: when `TValue` and `TError` are the same type (e.g. `Result<string, string>`), the implicit conversions are ambiguous — use the explicit `Success` / `Failure` factories.
 
@@ -160,6 +162,15 @@ Result<Unit, Error> Save(Order order)
 ```shell
 dotnet build
 dotnet test
+```
+
+## Benchmarks
+
+The zero-allocation claim is backed by a BenchmarkDotNet project (`MemoryDiagnoser` shows 0 B
+allocated for the Result pipelines vs the exception-based baseline):
+
+```shell
+dotnet run -c Release --project Benchmarks
 ```
 
 ## License

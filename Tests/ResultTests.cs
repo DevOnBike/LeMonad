@@ -315,7 +315,71 @@ namespace DevOnBike.LeMonad.Tests
         }
 
         // =======================================================================
-        // 6. TRY (Exception bridge)
+        // 6. EXCEPTION-FREE ACCESS (TryGetValue, TryGetError, GetValueOrDefault)
+        // =======================================================================
+
+        [Fact]
+        public void TryGetValue_Returns_True_And_Value_On_Success()
+        {
+            Result<int, string> result = 42;
+
+            Assert.True(result.TryGetValue(out var value));
+            Assert.Equal(42, value);
+        }
+
+        [Fact]
+        public void TryGetValue_Returns_False_On_Failure()
+        {
+            Result<int, string> result = "err";
+
+            Assert.False(result.TryGetValue(out _));
+        }
+
+        [Fact]
+        public void TryGetError_Returns_True_And_Error_On_Failure()
+        {
+            Result<int, string> result = "err";
+
+            Assert.True(result.TryGetError(out var error));
+            Assert.Equal("err", error);
+        }
+
+        [Fact]
+        public void TryGetError_Returns_False_On_Success()
+        {
+            Result<int, string> result = 42;
+
+            Assert.False(result.TryGetError(out _));
+        }
+
+        [Fact]
+        public void TryGetError_Returns_False_On_Default_Struct()
+        {
+            Result<int, string> result = default;
+
+            Assert.False(result.TryGetError(out _));
+        }
+
+        [Fact]
+        public void GetValueOrDefault_Returns_Value_On_Success()
+        {
+            Result<int, string> result = 42;
+
+            Assert.Equal(42, result.GetValueOrDefault());
+            Assert.Equal(42, result.GetValueOrDefault(7));
+        }
+
+        [Fact]
+        public void GetValueOrDefault_Returns_Default_Or_Fallback_On_Failure()
+        {
+            Result<int, string> result = "err";
+
+            Assert.Equal(0, result.GetValueOrDefault());
+            Assert.Equal(7, result.GetValueOrDefault(7));
+        }
+
+        // =======================================================================
+        // 7. TRY (Exception bridge)
         // =======================================================================
 
         [Fact]
@@ -344,7 +408,7 @@ namespace DevOnBike.LeMonad.Tests
             {
                 await Task.Delay(1, ct);
                 return 42;
-            });
+            }, CancellationToken.None);
 
             Assert.True(result.IsSuccess);
             Assert.Equal(42, result.Value);
@@ -354,7 +418,7 @@ namespace DevOnBike.LeMonad.Tests
         public async Task TryAsync_Captures_Exception_As_Failure()
         {
             var result = await Result.TryAsync<int>(
-                ct => throw new ArgumentException("bad"));
+                ct => throw new ArgumentException("bad"), CancellationToken.None);
 
             Assert.False(result.IsSuccess);
             Assert.IsType<ArgumentException>(result.Error);

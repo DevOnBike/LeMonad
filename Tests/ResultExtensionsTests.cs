@@ -792,5 +792,104 @@
             Assert.True(result.IsSuccess);
             Assert.Equal(7, result.Value);
         }
+
+        // =======================================================================
+        // 10. SWITCH ASYNC & TO UNIT
+        // =======================================================================
+
+        [Fact]
+        public async Task SwitchAsync_SyncActions_Executes_OnSuccess()
+        {
+            var task = TaskSuccess(10);
+            int seen = 0;
+            bool failureCalled = false;
+
+            await task.SwitchAsync(v => seen = v, e => failureCalled = true, _ct);
+
+            Assert.Equal(10, seen);
+            Assert.False(failureCalled);
+        }
+
+        [Fact]
+        public async Task SwitchAsync_SyncActions_Executes_OnFailure()
+        {
+            var task = TaskFailure("err");
+            bool successCalled = false;
+            string? seen = null;
+
+            await task.SwitchAsync(v => successCalled = true, e => seen = e, _ct);
+
+            Assert.False(successCalled);
+            Assert.Equal("err", seen);
+        }
+
+        [Fact]
+        public async Task SwitchAsync_AsyncHandlers_Executes_OnSuccess()
+        {
+            var task = TaskSuccess(10);
+            int seen = 0;
+
+            await task.SwitchAsync(
+                async (v, ct) =>
+                {
+                    await Task.Delay(1, ct);
+                    seen = v;
+                },
+                (e, ct) => Task.CompletedTask,
+                _ct);
+
+            Assert.Equal(10, seen);
+        }
+
+        [Fact]
+        public async Task SwitchAsync_AsyncHandlers_Executes_OnFailure()
+        {
+            var task = TaskFailure("err");
+            string? seen = null;
+
+            await task.SwitchAsync(
+                (v, ct) => Task.CompletedTask,
+                async (e, ct) =>
+                {
+                    await Task.Delay(1, ct);
+                    seen = e;
+                },
+                _ct);
+
+            Assert.Equal("err", seen);
+        }
+
+        [Fact]
+        public void ToUnit_Discards_Value_On_Success()
+        {
+            Result<int, string> res = 10;
+
+            var unit = res.ToUnit();
+
+            Assert.True(unit.IsSuccess);
+            Assert.Equal(Unit.Value, unit.Value);
+        }
+
+        [Fact]
+        public void ToUnit_Propagates_Error()
+        {
+            Result<int, string> res = "err";
+
+            var unit = res.ToUnit();
+
+            Assert.False(unit.IsSuccess);
+            Assert.Equal("err", unit.Error);
+        }
+
+        [Fact]
+        public async Task ToUnitAsync_Feeds_HandleFailureAsync()
+        {
+            var task = TaskFailure("fatal");
+            string? seen = null;
+
+            await task.ToUnitAsync(_ct).HandleFailureAsync(e => seen = e, _ct);
+
+            Assert.Equal("fatal", seen);
+        }
     }
 }

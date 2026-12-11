@@ -1,4 +1,6 @@
-﻿namespace DevOnBike.LeMonad
+﻿using System.Diagnostics.CodeAnalysis;
+
+namespace DevOnBike.LeMonad
 {
     /// <summary>
     /// Represents the result of an operation: Success (Value) or Failure (Error).
@@ -77,6 +79,43 @@
         public static implicit operator Result<TValue, TError>(TError error)
         {
             return Failure(error);
+        }
+
+        // --- Exception-free Access ---
+
+        /// <summary>
+        /// Attempts to get the value without throwing. Returns true (with the value) on success.
+        /// </summary>
+        public bool TryGetValue([MaybeNullWhen(false)] out TValue value)
+        {
+            value = _value;
+            return IsSuccess;
+        }
+
+        /// <summary>
+        /// Attempts to get the error without throwing. Returns true (with the error) on failure.
+        /// Returns false for a 'default' (uninitialized) Result, which carries no error.
+        /// </summary>
+        public bool TryGetError([MaybeNullWhen(false)] out TError error)
+        {
+            error = _error;
+            return !IsSuccess && _initialized;
+        }
+
+        /// <summary>
+        /// Gets the value on success, or default(TValue) on failure.
+        /// </summary>
+        public TValue? GetValueOrDefault()
+        {
+            return IsSuccess ? _value : default;
+        }
+
+        /// <summary>
+        /// Gets the value on success, or the given fallback on failure.
+        /// </summary>
+        public TValue GetValueOrDefault(TValue fallback)
+        {
+            return IsSuccess ? _value! : fallback;
         }
 
         // --- Functional Core Methods ---
@@ -206,7 +245,7 @@
         /// </summary>
         public static async Task<Result<T, Exception>> TryAsync<T>(
             Func<CancellationToken, Task<T>> func,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             try
             {

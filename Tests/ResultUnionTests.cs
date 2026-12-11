@@ -84,7 +84,7 @@ namespace DevOnBike.LeMonad.Tests
         {
             var task = Task.FromResult(Result<int, string>.Success(5));
 
-            var union = await task.AsUnionAsync();
+            var union = await task.AsUnionAsync(CancellationToken.None);
 
             // Note: the union is a compiler-generated wrapper type, so reflection-based
             // Assert.IsType sees ResultUnion<,> - pattern matching is the way to inspect it.

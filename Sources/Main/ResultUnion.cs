@@ -58,7 +58,7 @@ namespace DevOnBike.LeMonad
         /// </summary>
         public static async Task<ResultUnion<TValue, TError>> AsUnionAsync<TValue, TError>(
             this Task<Result<TValue, TError>> resultTask,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 

@@ -2,8 +2,8 @@
 {
     /// <summary>
     /// Extension methods for composing Result pipelines, including asynchronous bridges
-    /// over Task-wrapped results. All async methods accept an optional CancellationToken
-    /// that is propagated through the whole chain.
+    /// over Task-wrapped results. Every async method requires an explicit CancellationToken,
+    /// which is propagated through the whole chain.
     /// </summary>
     public static class ResultExtensions
     {
@@ -17,7 +17,7 @@
         public static async Task<Result<U, TError>> MapAsync<T, U, TError>(
             this Task<Result<T, TError>> resultTask,
             Func<T, U> mapper,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -31,7 +31,7 @@
         public static async Task<Result<U, TError>> MapAsync<T, U, TError>(
             this Task<Result<T, TError>> resultTask,
             Func<T, CancellationToken, Task<U>> mapper,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -52,7 +52,7 @@
         public static async Task<Result<U, TError>> MapAsync<T, U, TError>(
             this Result<T, TError> result,
             Func<T, CancellationToken, Task<U>> mapper,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             if (!result.IsSuccess)
             {
@@ -70,7 +70,7 @@
         public static async Task<Result<T, F>> MapErrorAsync<T, TError, F>(
             this Task<Result<T, TError>> resultTask,
             Func<TError, F> errorMapper,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -84,7 +84,7 @@
         public static async Task<Result<T, F>> MapErrorAsync<T, TError, F>(
             this Task<Result<T, TError>> resultTask,
             Func<TError, CancellationToken, Task<F>> errorMapper,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -105,7 +105,7 @@
         public static async Task<Result<U, TError>> BindAsync<T, U, TError>(
             this Task<Result<T, TError>> resultTask,
             Func<T, CancellationToken, Task<Result<U, TError>>> binder,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -123,7 +123,7 @@
         public static async Task<Result<U, TError>> BindAsync<T, U, TError>(
             this Task<Result<T, TError>> resultTask,
             Func<T, Result<U, TError>> binder,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -137,7 +137,7 @@
         public static async Task<Result<U, TError>> BindAsync<T, U, TError>(
             this Result<T, TError> result,
             Func<T, CancellationToken, Task<Result<U, TError>>> binder,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             if (!result.IsSuccess)
             {
@@ -153,7 +153,7 @@
         public static async Task HandleFailureAsync<TError>(
             this Task<Result<Unit, TError>> resultTask,
             Action<TError> onFailure,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -170,7 +170,7 @@
         public static async Task HandleFailureAsync<TError>(
             this Task<Result<Unit, TError>> resultTask,
             Func<TError, CancellationToken, Task> onFailure,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -212,7 +212,7 @@
         public static async Task<Result<T, TError>> TapAsync<T, TError>(
             this Task<Result<T, TError>> resultTask,
             Action<T> action,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -231,7 +231,7 @@
         public static async Task<Result<T, TError>> TapAsync<T, TError>(
             this Task<Result<T, TError>> resultTask,
             Func<T, CancellationToken, Task> action,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -249,7 +249,7 @@
         public static async Task<Result<T, TError>> TapErrorAsync<T, TError>(
             this Task<Result<T, TError>> resultTask,
             Action<TError> action,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -268,7 +268,7 @@
         public static async Task<Result<T, TError>> TapErrorAsync<T, TError>(
             this Task<Result<T, TError>> resultTask,
             Func<TError, CancellationToken, Task> action,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -317,7 +317,7 @@
             this Task<Result<T, TError>> resultTask,
             Func<T, bool> predicate,
             TError error,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -332,7 +332,7 @@
             this Task<Result<T, TError>> resultTask,
             Func<T, CancellationToken, Task<bool>> predicate,
             TError error,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -356,7 +356,7 @@
             this Task<Result<T, TError>> resultTask,
             Func<T, R> onSuccess,
             Func<TError, R> onFailure,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -371,7 +371,7 @@
             this Task<Result<T, TError>> resultTask,
             Func<T, CancellationToken, Task<R>> onSuccess,
             Func<TError, CancellationToken, Task<R>> onFailure,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -384,12 +384,70 @@
         }
 
         /// <summary>
+        /// Asynchronous Switch: awaits the task, then executes a synchronous side effect
+        /// for the path taken (e.g. logging).
+        /// </summary>
+        public static async Task SwitchAsync<T, TError>(
+            this Task<Result<T, TError>> resultTask,
+            Action<T> onSuccess,
+            Action<TError> onFailure,
+            CancellationToken token)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            result.Switch(onSuccess, onFailure);
+        }
+
+        /// <summary>
+        /// Asynchronous Switch: awaits the task, then executes an asynchronous,
+        /// cancellation-aware side effect for the path taken.
+        /// </summary>
+        public static async Task SwitchAsync<T, TError>(
+            this Task<Result<T, TError>> resultTask,
+            Func<T, CancellationToken, Task> onSuccess,
+            Func<TError, CancellationToken, Task> onFailure,
+            CancellationToken token)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            if (result.IsSuccess)
+            {
+                await onSuccess(result.Value, token).ConfigureAwait(false);
+                return;
+            }
+
+            await onFailure(result.Error, token).ConfigureAwait(false);
+        }
+
+        /// <summary>
+        /// Discards the value, turning the result into Result of Unit. The error propagates unchanged.
+        /// Useful before HandleFailureAsync when only the failure matters.
+        /// </summary>
+        public static Result<Unit, TError> ToUnit<T, TError>(
+            this Result<T, TError> result)
+        {
+            return result.Map(_ => Unit.Value);
+        }
+
+        /// <summary>
+        /// Asynchronous ToUnit: awaits the task, then discards the value.
+        /// </summary>
+        public static async Task<Result<Unit, TError>> ToUnitAsync<T, TError>(
+            this Task<Result<T, TError>> resultTask,
+            CancellationToken token)
+        {
+            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+
+            return result.ToUnit();
+        }
+
+        /// <summary>
         /// PIPELINE START (Sync Mapper): converts a plain task (Task of T) into a Result pipeline.
         /// </summary>
         public static async Task<Result<U, TError>> ToResultAsync<T, U, TError>(
             this Task<T> task,
             Func<T, Result<U, TError>> mapper,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var input = await task.WaitAsync(token).ConfigureAwait(false);
 
@@ -403,7 +461,7 @@
         public static async Task<Result<U, TError>> ToResultAsync<T, U, TError>(
             this Task<T> task,
             Func<T, CancellationToken, Task<Result<U, TError>>> mapper,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var input = await task.WaitAsync(token).ConfigureAwait(false);
 
@@ -469,7 +527,7 @@
         public static async Task<Result<T, F>> CompensateAsync<T, TError, F>(
             this Task<Result<T, TError>> resultTask,
             Func<TError, Result<T, F>> compensator,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -483,7 +541,7 @@
         public static async Task<Result<T, F>> CompensateAsync<T, TError, F>(
             this Task<Result<T, TError>> resultTask,
             Func<TError, CancellationToken, Task<Result<T, F>>> compensator,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
@@ -531,7 +589,7 @@
         public static async Task<Result<T, TError>> OrElseAsync<T, TError>(
             this Task<Result<T, TError>> resultTask,
             T fallbackValue,
-            CancellationToken token = default)
+            CancellationToken token)
         {
             var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
 
