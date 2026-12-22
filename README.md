@@ -5,7 +5,7 @@
 
 Functional C# extensions: a lightweight, allocation-friendly `Result<TValue, TError>` monad for .NET, with async pipeline support.
 
-The package multi-targets **.NET 8** (`net8.0`) and **.NET 11** (`net11.0`) — the core API is identical on both; the .NET 11 build additionally ships the C# 15 discriminated-union bridge described below.
+The package multi-targets **.NET 10** (`net10.0`) and **.NET 11** (`net11.0`) — the core API is identical on both; the .NET 11 build additionally ships the C# 15 discriminated-union bridge described below.
 
 - **Zero dependencies** — one small assembly.
 - **`readonly record struct`** — no heap allocation for the result itself, value equality for free.

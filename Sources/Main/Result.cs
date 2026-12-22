@@ -5,7 +5,7 @@ namespace DevOnBike.LeMonad
 {
     /// <summary>
     /// Represents the result of an operation: Success (Value) or Failure (Error).
-    /// Optimized for .NET 8+ (Zero-Allocation on the heap for the structure itself).
+    /// Optimized for .NET 10+ (Zero-Allocation on the heap for the structure itself).
     /// A default (uninitialized) result must be normalized with WithDefaultError before composition,
     /// or handled by a Tap overload with an error factory. Prefer creating results with Success or Failure.
     /// Inspection with TryGetValue, TryGetError, GetValueOrDefault and ToString remains safe.

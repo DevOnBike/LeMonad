@@ -6,7 +6,7 @@ Guidance for Claude Code when working in this repository.
 
 LeMonad (`DevOnBike.LeMonad` on NuGet) is a small, dependency-free C# library providing a
 `Result<TValue, TError>` monad for functional-style error handling. It multi-targets
-`net8.0;net11.0`: the net11.0 build additionally ships a C# 15 discriminated-union bridge.
+`net10.0;net11.0`: the net11.0 build additionally ships a C# 15 discriminated-union bridge.
 The core design goal is zero heap allocation for the result itself (`readonly record struct`).
 
 ## Layout
@@ -56,7 +56,7 @@ dotnet pack Sources/Main/Main.csproj -c Release   # build the NuGet package
 
 ## CI / Release
 
-- Workflows install both .NET SDKs (8.0.x and 11.0.x) — required by the multi-targeting.
+- Workflows install both .NET SDKs (10.0.x and 11.0.x) — required by the multi-targeting.
 - `.github/workflows/build.yml` — build + test on Linux/Windows/macOS for pushes and PRs to `main`;
   Linux job also uploads a coverage report.
 - `.github/workflows/publish-nuget.yml` — manual (`workflow_dispatch`) publish to NuGet.org;
