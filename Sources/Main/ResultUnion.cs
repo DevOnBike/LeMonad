@@ -60,7 +60,9 @@ namespace DevOnBike.LeMonad
             this Task<Result<TValue, TError>> resultTask,
             CancellationToken token)
         {
-            var result = await resultTask.WaitAsync(token).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+
+            var result = await resultTask.WaitAsync(token, true);
 
             return result.AsUnion();
         }

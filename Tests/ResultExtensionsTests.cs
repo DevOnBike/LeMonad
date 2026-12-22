@@ -891,5 +891,264 @@
 
             Assert.Equal("fatal", seen);
         }
+
+        // =======================================================================
+        // 11. DEFAULT (UNINITIALIZED) RESULTS (WithDefaultError, Tap with factory)
+        // =======================================================================
+
+        [Fact]
+        public void WithDefaultError_Replaces_Uninitialized_With_Failure()
+        {
+            Result<int, string> result = default;
+
+            var normalized = result.WithDefaultError(static () => "uninitialized");
+
+            Assert.False(normalized.IsSuccess);
+            Assert.Equal("uninitialized", normalized.Error);
+        }
+
+        [Fact]
+        public void WithDefaultError_Preserves_Success_And_Failure()
+        {
+            var success = Result<int, string>.Success(1).WithDefaultError(static () => "x");
+            var failure = Result<int, string>.Failure("boom").WithDefaultError(static () => "x");
+
+            Assert.Equal(1, success.Value);
+            Assert.Equal("boom", failure.Error);
+        }
+
+        [Fact]
+        public void WithDefaultError_Preserves_Explicit_Default_Valued_Error()
+        {
+            var failure = Result<int, int>.Failure(0).WithDefaultError(static () => 42);
+
+            Assert.Equal(0, failure.Error);
+        }
+
+        [Fact]
+        public async Task WithDefaultErrorAsync_Normalizes_Awaited_Default()
+        {
+            var task = Task.FromResult(default(Result<int, string>));
+
+            var normalized = await task.WithDefaultErrorAsync(static () => "uninitialized", _ct);
+
+            Assert.Equal("uninitialized", normalized.Error);
+        }
+
+        [Fact]
+        public void Tap_On_Uninitialized_Result_Throws()
+        {
+            Result<int, string> result = default;
+
+            Assert.Throws<InvalidOperationException>(() => result.Tap(_ => { }));
+        }
+
+        [Fact]
+        public void Tap_With_Factory_Normalizes_And_Skips_Action()
+        {
+            Result<int, string> result = default;
+            var executed = false;
+
+            var tapped = result.Tap(_ => executed = true, static () => "uninitialized");
+
+            Assert.False(executed);
+            Assert.Equal("uninitialized", tapped.Error);
+        }
+
+        [Fact]
+        public async Task TapAsync_With_Factory_Normalizes_And_Skips_Action()
+        {
+            var task = Task.FromResult(default(Result<int, string>));
+            var executed = false;
+
+            var tapped = await task.TapAsync(_ => executed = true, static () => "uninitialized", _ct);
+
+            Assert.False(executed);
+            Assert.Equal("uninitialized", tapped.Error);
+        }
+
+        [Fact]
+        public async Task TapAsync_With_Factory_Runs_Async_Action_On_Success()
+        {
+            var task = TaskSuccess(5);
+            var seen = 0;
+
+            var tapped = await task.TapAsync(
+                (v, _) => { seen = v; return Task.CompletedTask; },
+                static () => "uninitialized",
+                _ct);
+
+            Assert.Equal(5, seen);
+            Assert.Equal(5, tapped.Value);
+        }
+
+        // =======================================================================
+        // 12. THROWIFFAILURE
+        // =======================================================================
+
+        [Fact]
+        public void ThrowIfFailure_Returns_Value_On_Success()
+        {
+            var result = Result<int, Exception>.Success(7);
+
+            Assert.Equal(7, result.ThrowIfFailure());
+        }
+
+        [Fact]
+        public void ThrowIfFailure_Throws_Stored_Exception()
+        {
+            var original = new ArgumentException("bad");
+            var result = Result<int, ArgumentException>.Failure(original);
+
+            var thrown = Assert.Throws<ArgumentException>(() => result.ThrowIfFailure());
+
+            Assert.Same(original, thrown);
+        }
+
+        [Fact]
+        public void ThrowIfFailure_On_Uninitialized_Result_Throws_InvalidOperation()
+        {
+            Result<int, Exception> result = default;
+
+            Assert.Throws<InvalidOperationException>(() => result.ThrowIfFailure());
+        }
+
+        // =======================================================================
+        // 13. TORESULT (NULL LIFTING)
+        // =======================================================================
+
+        [Fact]
+        public void ToResult_Reference_Null_Is_Failure()
+        {
+            string? value = null;
+
+            var result = value.ToResult("missing");
+
+            Assert.Equal("missing", result.Error);
+        }
+
+        [Fact]
+        public void ToResult_Reference_Value_Is_Success()
+        {
+            string? value = "hit";
+
+            var result = value.ToResult("missing");
+
+            Assert.Equal("hit", result.Value);
+        }
+
+        [Fact]
+        public void ToResult_Reference_Factory_Runs_Only_For_Null()
+        {
+            string? present = "hit";
+            string? missing = null;
+            var calls = 0;
+
+            var ok = present.ToResult(() => { calls++; return "missing"; });
+            var bad = missing.ToResult(() => { calls++; return "missing"; });
+
+            Assert.True(ok.IsSuccess);
+            Assert.Equal("missing", bad.Error);
+            Assert.Equal(1, calls);
+        }
+
+        [Fact]
+        public void ToResult_Nullable_Struct_Unwraps_Or_Fails()
+        {
+            int? present = 3;
+            int? missing = null;
+
+            Assert.Equal(3, present.ToResult("missing").Value);
+            Assert.Equal("missing", missing.ToResult("missing").Error);
+        }
+
+        // =======================================================================
+        // 14. COMBINE WITH AGGREGATION
+        // =======================================================================
+
+        [Fact]
+        public void Combine_Aggregate_Folds_All_Errors_Into_One()
+        {
+            var results = new[]
+            {
+                Result<int, string>.Success(1),
+                Result<int, string>.Failure("a"),
+                Result<int, string>.Failure("b"),
+            };
+
+            var combined = results.Combine(errors => string.Join(";", errors));
+
+            Assert.Equal("a;b", combined.Error);
+        }
+
+        [Fact]
+        public void Combine_Aggregate_Skips_Aggregation_On_Success()
+        {
+            var results = new[]
+            {
+                Result<int, string>.Success(1),
+                Result<int, string>.Success(2),
+            };
+
+            var aggregated = false;
+            var combined = results.Combine(errors => { aggregated = true; return "x"; });
+
+            Assert.True(combined.IsSuccess);
+            Assert.Equal(new[] { 1, 2 }, combined.Value);
+            Assert.False(aggregated);
+        }
+
+        // =======================================================================
+        // 15. CANCELLABLE WAITING (allowCancelWaitCallback)
+        // =======================================================================
+
+        [Fact]
+        public async Task MapAsync_AllowCancelWait_Stops_Waiting_For_Callback()
+        {
+            using var cts = new CancellationTokenSource();
+            var task = TaskSuccess(1);
+            var hang = new TaskCompletionSource<int>();
+
+            var pipeline = task.MapAsync(
+                (_, _) => hang.Task,
+                allowCancelWaitCallback: true,
+                token: cts.Token);
+
+            cts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pipeline);
+        }
+
+        [Fact]
+        public async Task MapAsync_Default_Awaits_Callback_To_Completion()
+        {
+            using var cts = new CancellationTokenSource();
+            var task = TaskSuccess(1);
+            var slow = new TaskCompletionSource<int>();
+
+            var pipeline = task.MapAsync((_, _) => slow.Task, cts.Token);
+
+            cts.Cancel();
+            slow.SetResult(42);
+
+            var result = await pipeline;
+
+            Assert.Equal(42, result.Value);
+        }
+
+        [Fact]
+        public async Task MapAsync_Precanceled_Token_Prevents_Callback()
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            var executed = false;
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                TaskSuccess(1).MapAsync(
+                    (_, _) => { executed = true; return Task.FromResult(2); },
+                    cts.Token));
+
+            Assert.False(executed);
+        }
     }
 }

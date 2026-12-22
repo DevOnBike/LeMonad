@@ -12,8 +12,9 @@ The core design goal is zero heap allocation for the result itself (`readonly re
 ## Layout
 
 - `Sources/Main/` — the library (project `Main.csproj`, assembly/package `DevOnBike.LeMonad`, root namespace `DevOnBike.LeMonad`)
-  - `Result.cs` — the `Result<TValue, TError>` struct (factories, implicit operators, `Match`/`Switch`, `Map`/`MapError`/`Bind`, LINQ `Select`/`SelectMany`) plus the non-generic static `Result` class (`Try`, `TryAsync`)
-  - `ResultExtensions.cs` — extension methods: async bridges over `Task<Result<...>>` (`MapAsync`, `BindAsync`, `TapAsync`, `EnsureAsync`, `MatchAsync`, `ToResultAsync`, ...), async pipeline starters on plain `Result`, recovery (`Compensate`, `OrElse`), and `Combine`
+  - `Result.cs` — the `Result<TValue, TError>` struct (factories, implicit operators, `Match`/`Switch`, `Map`/`MapError`/`Bind`, LINQ `Select`/`SelectMany`, `TryGetValue`/`TryGetError`/`GetValueOrDefault`, a safe `ToString`, internal `ThrowIfUninitialized`) plus the non-generic static `Result` class (`Success<TError>()`, `Try`, `TryAsync`)
+  - `ResultExtensions.cs` — extension methods: async bridges over `Task<Result<...>>` (`MapAsync`, `BindAsync`, `TapAsync`, `EnsureAsync`, `MatchAsync`, `ToResultAsync`, ...), async pipeline starters on plain `Result`, null lifting (`ToResult`), default-result normalization (`WithDefaultError`), exception boundary (`ThrowIfFailure`), recovery (`Compensate`, `OrElse`), and `Combine` (with an optional error-aggregation overload)
+  - `TaskExtensions.cs` — internal `WaitAsync(token, allowCancelWaitCallback)` helper that selects cancellable waiting and applies `ConfigureAwait(false)`
   - `Unit.cs` — `Unit` type for operations with no meaningful value
   - `ResultUnion.cs` — .NET 11+ only (`#if NET11_0_OR_GREATER`): `Success<T>`/`Failure<E>` case
     records, the C# 15 `union ResultUnion<TValue, TError>`, and `AsUnion`/`AsUnionAsync`/`ToResult`
@@ -36,8 +37,13 @@ dotnet pack Sources/Main/Main.csproj -c Release   # build the NuGet package
 - Every public API change needs matching tests in `Tests/`; keep the existing naming style
   (`Method_Scenario_Expectation`) and section banners.
 - All async extension methods take a REQUIRED `CancellationToken` parameter (never `= default` —
-  owner's explicit decision: callers must consciously pass a token) and await with
-  `.WaitAsync(token).ConfigureAwait(false)` — follow that pattern for new overloads.
+  owner's explicit decision: callers must consciously pass a token). Await through the internal
+  `TaskExtensions.WaitAsync(token, allowCancelWaitCallback)` helper: source tasks are waited
+  cancellably (`true`), callback tasks honor the method's `allowCancelWaitCallback` parameter
+  (default `false` = awaited to completion). Check `token.ThrowIfCancellationRequested()` before
+  and after awaiting the source; a pre-canceled token must prevent callback invocation.
+- A `default` (uninitialized) `Result` is rejected by composition (`ThrowIfUninitialized`);
+  normalize it first with `WithDefaultError` or a `Tap`/`TapAsync` overload taking an error factory.
 - `<Nullable>enable</Nullable>` is on in both projects — keep annotations accurate; the struct's
   private fields are `TValue?`/`TError?` with `!` at guarded access points.
 - NuGet versions are managed centrally in `Directory.Packages.props` (Central Package Management);

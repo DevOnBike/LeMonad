@@ -16,7 +16,7 @@
     <SourceRevisionId>N/A</SourceRevisionId>
     <InformationalVersion>$(Version)+$(SourceRevisionId)</InformationalVersion>
     <PackageId>DevOnBike.LeMonad</PackageId>
-    <Version>8.1.0</Version>
+    <Version>11.2.0</Version>
     <Authors>DevOnBike</Authors>
     <Description>c# functional extensions powered by DevOnBike</Description>
     <PackageProjectUrl>https://github.com/DevOnBike/LeMonad</PackageProjectUrl>

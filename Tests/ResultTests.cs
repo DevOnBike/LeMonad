@@ -437,5 +437,77 @@ namespace DevOnBike.LeMonad.Tests
                     return await Task.FromResult(1);
                 }, cts.Token));
         }
+
+        [Fact]
+        public async Task TryAsync_Precanceled_Token_Prevents_Invocation()
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            var executed = false;
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                Result.TryAsync(ct => { executed = true; return Task.FromResult(1); }, cts.Token));
+
+            Assert.False(executed);
+        }
+
+        [Fact]
+        public async Task TryAsync_Captures_Cancellation_Not_From_Token_As_Failure()
+        {
+            // e.g. an HttpClient timeout throws OperationCanceledException while our token is not canceled
+            var result = await Result.TryAsync<int>(
+                _ => throw new OperationCanceledException("timeout"), CancellationToken.None);
+
+            Assert.False(result.IsSuccess);
+            Assert.IsType<OperationCanceledException>(result.Error, exactMatch: false);
+        }
+
+        [Fact]
+        public async Task TryAsync_AllowCancelWait_Stops_Waiting_For_Function()
+        {
+            using var cts = new CancellationTokenSource();
+            var hang = new TaskCompletionSource<int>();
+
+            var pending = Result.TryAsync(_ => hang.Task, allowCancelWaitCallback: true, token: cts.Token);
+
+            cts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        }
+
+        // =======================================================================
+        // 8. NON-GENERIC HELPERS AND TEXT REPRESENTATION
+        // =======================================================================
+
+        [Fact]
+        public void Success_Unit_Shorthand_Creates_Successful_Unit_Result()
+        {
+            var result = Result.Success<string>();
+
+            Assert.True(result.IsSuccess);
+            Assert.Equal(Unit.Value, result.Value);
+        }
+
+        [Fact]
+        public void ToString_Describes_All_States_Without_Throwing()
+        {
+            var success = Result<int, string>.Success(42);
+            var failure = Result<int, string>.Failure("boom");
+            Result<int, string> uninitialized = default;
+
+            Assert.Equal("Success(42)", success.ToString());
+            Assert.Equal("Failure(boom)", failure.ToString());
+            Assert.Equal("Default (uninitialized)", uninitialized.ToString());
+        }
+
+        [Fact]
+        public void Error_On_Uninitialized_Result_Throws_With_Guidance()
+        {
+            Result<int, string> result = default;
+
+            var ex = Assert.Throws<InvalidOperationException>(() => result.Error);
+
+            Assert.Contains("default", ex.Message);
+        }
     }
 }
