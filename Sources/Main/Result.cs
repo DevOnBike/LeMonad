@@ -309,6 +309,25 @@ namespace DevOnBike.LeMonad
         }
 
         /// <summary>
+        /// Executes the action and captures any thrown exception as a Failure,
+        /// including an OperationCanceledException (there is no token to tell its origin).
+        /// Returns a successful Result of <see cref="Unit"/> when the action completes.
+        /// </summary>
+        public static Result<Unit, Exception> Try(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                return Result<Unit, Exception>.Failure(ex);
+            }
+
+            return Result<Unit, Exception>.Success(Unit.Value);
+        }
+
+        /// <summary>
         /// Executes the asynchronous function and captures any thrown exception as a Failure.
         /// Cancellation requested through <paramref name="token"/> is NOT captured and propagates to the caller.
         /// A pre-canceled token prevents invocation. The token is passed to the function.
@@ -358,6 +377,58 @@ namespace DevOnBike.LeMonad
             }
 
             return Result<T, Exception>.Success(value);
+        }
+
+        /// <summary>
+        /// Executes the asynchronous, value-less function and captures any thrown exception as a Failure.
+        /// Cancellation requested through <paramref name="token"/> is NOT captured and propagates to the caller.
+        /// A pre-canceled token prevents invocation. The token is passed to the function.
+        /// Returns a successful Result of <see cref="Unit"/> when the function completes.
+        /// </summary>
+        /// <remarks>
+        /// Cancellation does not stop waiting for the function's task. An OperationCanceledException that the
+        /// function throws while the token is not canceled (for example an HttpClient timeout) becomes a Failure.
+        /// </remarks>
+        public static Task<Result<Unit, Exception>> TryAsync(
+            Func<CancellationToken, Task> func,
+            CancellationToken token)
+        {
+            return TryAsync(func, allowCancelWaitCallback: false, token: token);
+        }
+
+        /// <summary>
+        /// Executes the asynchronous, value-less function and captures any thrown exception as a Failure.
+        /// Cancellation requested through <paramref name="token"/> is NOT captured and propagates to the caller.
+        /// A pre-canceled token prevents invocation. The token is passed to the function.
+        /// Returns a successful Result of <see cref="Unit"/> when the function completes.
+        /// </summary>
+        /// <remarks>
+        /// An OperationCanceledException that the function throws while the token is not canceled
+        /// (for example an HttpClient timeout) becomes a Failure.
+        /// When <paramref name="allowCancelWaitCallback"/> is true, cancellation stops waiting for the function's task,
+        /// without forcibly stopping underlying work. When false, the task is awaited to completion.
+        /// </remarks>
+        public static async Task<Result<Unit, Exception>> TryAsync(
+            Func<CancellationToken, Task> func,
+            bool allowCancelWaitCallback,
+            CancellationToken token)
+        {
+            try
+            {
+                token.ThrowIfCancellationRequested();
+
+                await func(token).WaitAsync(token, allowCancelWaitCallback);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                return Result<Unit, Exception>.Failure(ex);
+            }
+
+            return Result<Unit, Exception>.Success(Unit.Value);
         }
     }
 }

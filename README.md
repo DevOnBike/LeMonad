@@ -59,6 +59,10 @@ Result<string, Exception> body = await Result.TryAsync(
 // Cancellation requested through YOUR token propagates (and a pre-canceled token
 // prevents invocation). An OperationCanceledException thrown while your token is
 // NOT canceled (e.g. an HttpClient timeout) is captured as a Failure.
+
+// Operations with no return value produce Result<Unit, Exception>:
+Result<Unit, Exception> deleted = Result.Try(() => File.Delete(path));
+Result<Unit, Exception> flushed = await Result.TryAsync(ct => stream.FlushAsync(ct), token);
 ```
 
 Leaving the `Result` world at an exception boundary:
@@ -202,6 +206,10 @@ Result<Unit, Error> Save(Order order)
 | `*Async` extensions | `MapAsync`, `MapErrorAsync`, `BindAsync`, `TapAsync`, `TapErrorAsync`, `EnsureAsync`, `MatchAsync`, `SwitchAsync`, `ToResultAsync`, `ToUnitAsync`, `CompensateAsync`, `OrElseAsync`, `WithDefaultErrorAsync`, `HandleFailureAsync` over `Task<Result<...>>`, each with sync and async (cancellation-aware) variants and an optional `allowCancelWaitCallback` overload; `MapAsync`/`BindAsync` can also start an async pipeline from a plain `Result` |
 
 > Note: when `TValue` and `TError` are the same type (e.g. `Result<string, string>`), the implicit conversions are ambiguous — use the explicit `Success` / `Failure` factories.
+
+> Note: `Result` is not a DTO. Serializing it (e.g. with `System.Text.Json`) throws on a failure,
+> because the serializer invokes the `Value` getter. Map to a dedicated DTO at your API boundary
+> (`Match` is the natural place to do it).
 
 ## Building
 

@@ -475,6 +475,76 @@ namespace DevOnBike.LeMonad.Tests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
         }
 
+        [Fact]
+        public void Try_Action_Success_Returns_Unit()
+        {
+            var executed = false;
+
+            var result = Result.Try(() => { executed = true; });
+
+            Assert.True(executed);
+            Assert.True(result.IsSuccess);
+            Assert.Equal(Unit.Value, result.Value);
+        }
+
+        [Fact]
+        public void Try_Action_Captures_Exception_As_Failure()
+        {
+            var result = Result.Try(() => throw new InvalidOperationException("boom"));
+
+            Assert.False(result.IsSuccess);
+            Assert.IsType<InvalidOperationException>(result.Error);
+        }
+
+        [Fact]
+        public async Task TryAsync_Void_Success_Returns_Unit()
+        {
+            var executed = false;
+
+            var result = await Result.TryAsync(
+                ct => { executed = true; return Task.CompletedTask; }, CancellationToken.None);
+
+            Assert.True(executed);
+            Assert.True(result.IsSuccess);
+            Assert.Equal(Unit.Value, result.Value);
+        }
+
+        [Fact]
+        public async Task TryAsync_Void_Captures_Exception_As_Failure()
+        {
+            var result = await Result.TryAsync(
+                ct => Task.FromException(new ArgumentException("bad")), CancellationToken.None);
+
+            Assert.False(result.IsSuccess);
+            Assert.IsType<ArgumentException>(result.Error);
+        }
+
+        [Fact]
+        public async Task TryAsync_Void_Precanceled_Token_Prevents_Invocation()
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            var executed = false;
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                Result.TryAsync(ct => { executed = true; return Task.CompletedTask; }, cts.Token));
+
+            Assert.False(executed);
+        }
+
+        [Fact]
+        public async Task TryAsync_Void_AllowCancelWait_Stops_Waiting_For_Function()
+        {
+            using var cts = new CancellationTokenSource();
+            var hang = new TaskCompletionSource();
+
+            var pending = Result.TryAsync(_ => hang.Task, allowCancelWaitCallback: true, token: cts.Token);
+
+            cts.Cancel();
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        }
+
         // =======================================================================
         // 8. NON-GENERIC HELPERS AND TEXT REPRESENTATION
         // =======================================================================
