@@ -5,7 +5,7 @@
 
 Functional C# extensions: a lightweight, allocation-friendly `Result<TValue, TError>` monad for .NET, with async pipeline support.
 
-The package multi-targets **.NET 8** (`net8.0`) and **.NET 11** (`net11.0`) — the core API is identical on both; the .NET 11 build additionally ships the C# 15 discriminated-union bridge described below.
+The package multi-targets **.NET 10** (`net10.0`) and **.NET 11** (`net11.0`) — the core API is identical on both; the .NET 11 build additionally ships the C# 15 discriminated-union bridge described below.
 
 - **Zero dependencies** — one small assembly.
 - **`readonly record struct`** — no heap allocation for the result itself, value equality for free.
@@ -56,7 +56,20 @@ Result<Config, Exception> config = Result.Try(() => JsonSerializer.Deserialize<C
 
 Result<string, Exception> body = await Result.TryAsync(
     (ct) => httpClient.GetStringAsync(url, ct), token);
-// OperationCanceledException is NOT captured — cancellation propagates.
+// Cancellation requested through YOUR token propagates (and a pre-canceled token
+// prevents invocation). An OperationCanceledException thrown while your token is
+// NOT canceled (e.g. an HttpClient timeout) is captured as a Failure.
+
+// Operations with no return value produce Result<Unit, Exception>:
+Result<Unit, Exception> deleted = Result.Try(() => File.Delete(path));
+Result<Unit, Exception> flushed = await Result.TryAsync(ct => stream.FlushAsync(ct), token);
+```
+
+Leaving the `Result` world at an exception boundary:
+
+```csharp
+var value = result.ThrowIfFailure(); // returns the value, or rethrows the stored
+                                     // exception with its original stack trace
 ```
 
 ### Combining results (validation)
@@ -64,6 +77,22 @@ Result<string, Exception> body = await Result.TryAsync(
 ```csharp
 var combined = new[] { ValidateName(dto), ValidateAge(dto), ValidateEmail(dto) }
     .Combine();   // Success with all values, or Failure with ALL errors (no short-circuit)
+
+// fold all errors into one to continue in a single-error pipeline:
+var single = new[] { ValidateName(dto), ValidateAge(dto) }
+    .Combine(errors => string.Join("; ", errors));
+```
+
+### Lifting plain values
+
+```csharp
+User? found = repository.Find(id);
+Result<User, string> result = found.ToResult("User not found");   // null -> Failure
+
+int? parsed = TryParse(input);
+Result<int, string> number = parsed.ToResult(() => $"'{input}' is not a number");
+
+Result<int, string> positive = value.Ensure(v => v > 0, "Must be positive");
 ```
 
 ### Recovering from failures
@@ -80,9 +109,26 @@ Result<Config, StartupError> config = LoadConfig()
     .Compensate(ioError => Result<Config, StartupError>.Failure(StartupError.From(ioError)));
 ```
 
+### Default (uninitialized) results
+
+`Result` is a struct, so `default(Result<T, E>)` exists — a failure that carries no error.
+It is safe to inspect (`TryGetValue`, `TryGetError`, `GetValueOrDefault`, `ToString`), but
+composition (`Ensure`, `Tap`, `TapAsync`, ...) rejects it with `InvalidOperationException`.
+Normalize it first:
+
+```csharp
+Result<Order, OrderError> result = default;          // e.g. from an uninitialized field
+
+var safe = result.WithDefaultError(() => OrderError.Unknown); // -> explicit Failure
+Console.WriteLine(result.ToString());                // "Default (uninitialized)" — never throws
+```
+
 ### Async pipelines
 
-Every async extension takes an explicit `CancellationToken` and flows it through the chain:
+Every async extension takes an explicit `CancellationToken` and flows it through the chain.
+Waiting for the **source** task is always cancellable; **callback** tasks are awaited to
+completion by default — pass `allowCancelWaitCallback: true` to stop waiting for them on
+cancellation too (the underlying work is not forcibly stopped):
 
 ```csharp
 var result = await LoadOrderAsync(orderId)                    // Task<Order>
@@ -148,14 +194,22 @@ Result<Unit, Error> Save(Order order)
 | `Select`, `SelectMany` | LINQ query syntax support |
 | `Tap`, `TapError` | Side effects without breaking the chain |
 | `Ensure` | Validate a value or an existing result against a predicate |
+| `ToResult` | Lift a nullable reference or `Nullable<T>` into a Result (`null` -> Failure) |
+| `WithDefaultError` | Normalize a `default` (uninitialized) result into an explicit Failure |
+| `ThrowIfFailure` | Exception boundary: return the value or rethrow the stored exception (original stack trace preserved) |
 | `Compensate`, `OrElse` | Recover from a failure: replacement result (possibly new error type) or fallback value |
-| `Result.Try`, `Result.TryAsync` | Capture thrown exceptions as `Result<T, Exception>` (cancellation propagates) |
+| `Result.Success<E>()` | Shorthand for a successful `Result<Unit, E>` |
+| `Result.Try`, `Result.TryAsync` | Capture thrown exceptions as `Result<T, Exception>` (cancellation via your token propagates) |
 | `AsUnion`, `AsUnionAsync`, `ToResult` | .NET 11+ only: convert to/from the C# 15 union view (`ResultUnion<T, E>`) |
 | `Combine` | Aggregate many results into one; collects **all** errors |
 | `ToUnit` | Discard the value, keep only success/failure (`Result<Unit, E>`) |
-| `*Async` extensions | `MapAsync`, `MapErrorAsync`, `BindAsync`, `TapAsync`, `TapErrorAsync`, `EnsureAsync`, `MatchAsync`, `SwitchAsync`, `ToResultAsync`, `ToUnitAsync`, `HandleFailureAsync` over `Task<Result<...>>`, each with sync and async (cancellation-aware) variants; `MapAsync`/`BindAsync` can also start an async pipeline from a plain `Result` |
+| `*Async` extensions | `MapAsync`, `MapErrorAsync`, `BindAsync`, `TapAsync`, `TapErrorAsync`, `EnsureAsync`, `MatchAsync`, `SwitchAsync`, `ToResultAsync`, `ToUnitAsync`, `CompensateAsync`, `OrElseAsync`, `WithDefaultErrorAsync`, `HandleFailureAsync` over `Task<Result<...>>`, each with sync and async (cancellation-aware) variants and an optional `allowCancelWaitCallback` overload; `MapAsync`/`BindAsync` can also start an async pipeline from a plain `Result` |
 
 > Note: when `TValue` and `TError` are the same type (e.g. `Result<string, string>`), the implicit conversions are ambiguous — use the explicit `Success` / `Failure` factories.
+
+> Note: `Result` is not a DTO. Serializing it (e.g. with `System.Text.Json`) throws on a failure,
+> because the serializer invokes the `Value` getter. Map to a dedicated DTO at your API boundary
+> (`Match` is the natural place to do it).
 
 ## Building
 

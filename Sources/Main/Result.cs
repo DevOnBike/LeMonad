@@ -1,11 +1,16 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 
 namespace DevOnBike.LeMonad
 {
     /// <summary>
     /// Represents the result of an operation: Success (Value) or Failure (Error).
-    /// Optimized for .NET 8+ (Zero-Allocation on the heap for the structure itself).
+    /// Optimized for .NET 10+ (Zero-Allocation on the heap for the structure itself).
+    /// A default (uninitialized) result must be normalized with WithDefaultError before composition,
+    /// or handled by a Tap overload with an error factory. Prefer creating results with Success or Failure.
+    /// Inspection with TryGetValue, TryGetError, GetValueOrDefault and ToString remains safe.
     /// </summary>
+    [DebuggerDisplay("{ToString(),nq}")]
     public readonly record struct Result<TValue, TError>
     {
         private readonly TValue? _value;
@@ -27,11 +32,38 @@ namespace DevOnBike.LeMonad
         /// <summary>
         /// Gets the error. Throws an exception if the result is a success.
         /// </summary>
-        public TError Error => !IsSuccess
-                ? _initialized
-                    ? _error!
-                    : throw new InvalidOperationException("Result is in a 'default' state (error not initialized). Use Result.Failure(...)")
-                : throw new InvalidOperationException($"Cannot access the Error of a Success result. Value: {_value}");
+        public TError Error
+        {
+            get
+            {
+                if (IsSuccess)
+                {
+                    throw new InvalidOperationException($"Cannot access the Error of a Success result. Value: {_value}");
+                }
+
+                if (!_initialized)
+                {
+                    throw new InvalidOperationException(UninitializedMessage);
+                }
+
+                return _error!;
+            }
+        }
+
+        private const string UninitializedMessage =
+            "Result is in a 'default' state (error not initialized). Use Result.Failure(...)";
+
+        /// <summary>
+        /// Throws when the result is in the default (uninitialized) state.
+        /// Does nothing for a success or an explicitly created failure.
+        /// </summary>
+        internal void ThrowIfUninitialized()
+        {
+            if (!IsSuccess && !_initialized)
+            {
+                throw new InvalidOperationException(UninitializedMessage);
+            }
+        }
 
         // Private constructor ensures state consistency
         private Result(TValue? value, TError? error, bool isSuccess)
@@ -41,6 +73,23 @@ namespace DevOnBike.LeMonad
             _initialized = true;
 
             IsSuccess = isSuccess;
+        }
+
+        // --- Text Representation ---
+
+        /// <summary>
+        /// Describes the result without touching the throwing <see cref="Value"/> / <see cref="Error"/> accessors,
+        /// so it is safe to log, to print in assertion messages and to show in a debugger.
+        /// Examples: <c>Success(42)</c>, <c>Failure(boom)</c>, <c>Default (uninitialized)</c>.
+        /// </summary>
+        public override string ToString()
+        {
+            if (IsSuccess)
+            {
+                return $"Success({_value})";
+            }
+
+            return _initialized ? $"Failure({_error})" : "Default (uninitialized)";
         }
 
         // --- Factory Methods ---
@@ -125,7 +174,7 @@ namespace DevOnBike.LeMonad
         /// </summary>
         public R Match<R>(Func<TValue, R> onSuccess, Func<TError, R> onFailure)
         {
-            return IsSuccess ? onSuccess(_value!) : onFailure(_error!);
+            return IsSuccess ? onSuccess(_value!) : onFailure(Error);
         }
 
         /// <summary>
@@ -139,7 +188,7 @@ namespace DevOnBike.LeMonad
                 return;
             }
 
-            onFailure(_error!);
+            onFailure(Error);
         }
 
         /// <summary>
@@ -149,10 +198,12 @@ namespace DevOnBike.LeMonad
         {
             if (!IsSuccess)
             {
-                return Result<U, TError>.Failure(_error!);
+                return Result<U, TError>.Failure(Error);
             }
 
-            return Result<U, TError>.Success(mapper(_value!));
+            var mapped = mapper(_value!);
+
+            return Result<U, TError>.Success(mapped);
         }
 
         /// <summary>
@@ -166,7 +217,9 @@ namespace DevOnBike.LeMonad
                 return Result<TValue, F>.Success(_value!);
             }
 
-            return Result<TValue, F>.Failure(errorMapper(_error!));
+            var mappedError = errorMapper(Error);
+
+            return Result<TValue, F>.Failure(mappedError);
         }
 
         /// <summary>
@@ -176,7 +229,7 @@ namespace DevOnBike.LeMonad
         {
             if (!IsSuccess)
             {
-                return Result<U, TError>.Failure(_error!);
+                return Result<U, TError>.Failure(Error);
             }
 
             return binder(_value!);
@@ -202,7 +255,7 @@ namespace DevOnBike.LeMonad
         {
             if (!IsSuccess)
             {
-                return Result<R, TError>.Failure(_error!);
+                return Result<R, TError>.Failure(Error);
             }
 
             // 1. Execute the binder (intermediate operation)
@@ -215,7 +268,9 @@ namespace DevOnBike.LeMonad
             }
 
             // 3. If both succeeded -> execute the projection (combine results)
-            return Result<R, TError>.Success(projector(_value!, bound.Value));
+            var projected = projector(_value!, bound.Value);
+
+            return Result<R, TError>.Success(projected);
         }
     }
 
@@ -225,36 +280,155 @@ namespace DevOnBike.LeMonad
     public static class Result
     {
         /// <summary>
-        /// Executes the function and captures any thrown exception as a Failure.
+        /// Creates a successful Result of <see cref="Unit"/> for operations that return nothing.
+        /// Shorthand for <c>Result&lt;Unit, TError&gt;.Success(Unit.Value)</c>.
+        /// </summary>
+        public static Result<Unit, TError> Success<TError>()
+        {
+            return Result<Unit, TError>.Success(Unit.Value);
+        }
+
+        /// <summary>
+        /// Executes the function and captures any thrown exception as a Failure,
+        /// including an OperationCanceledException (there is no token to tell its origin).
         /// </summary>
         public static Result<T, Exception> Try<T>(Func<T> func)
         {
+            T value;
+
             try
             {
-                return Result<T, Exception>.Success(func());
+                value = func();
             }
             catch (Exception ex)
             {
                 return Result<T, Exception>.Failure(ex);
             }
+
+            return Result<T, Exception>.Success(value);
+        }
+
+        /// <summary>
+        /// Executes the action and captures any thrown exception as a Failure,
+        /// including an OperationCanceledException (there is no token to tell its origin).
+        /// Returns a successful Result of <see cref="Unit"/> when the action completes.
+        /// </summary>
+        public static Result<Unit, Exception> Try(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                return Result<Unit, Exception>.Failure(ex);
+            }
+
+            return Result<Unit, Exception>.Success(Unit.Value);
         }
 
         /// <summary>
         /// Executes the asynchronous function and captures any thrown exception as a Failure.
-        /// Cancellation (OperationCanceledException) is NOT captured and propagates to the caller.
+        /// Cancellation requested through <paramref name="token"/> is NOT captured and propagates to the caller.
+        /// A pre-canceled token prevents invocation. The token is passed to the function.
         /// </summary>
+        /// <remarks>
+        /// Cancellation does not stop waiting for the function's task. An OperationCanceledException that the
+        /// function throws while the token is not canceled (for example an HttpClient timeout) becomes a Failure.
+        /// </remarks>
+        public static Task<Result<T, Exception>> TryAsync<T>(
+            Func<CancellationToken, Task<T>> func,
+            CancellationToken token)
+        {
+            return TryAsync(func, allowCancelWaitCallback: false, token: token);
+        }
+
+        /// <summary>
+        /// Executes the asynchronous function and captures any thrown exception as a Failure.
+        /// Cancellation requested through <paramref name="token"/> is NOT captured and propagates to the caller.
+        /// A pre-canceled token prevents invocation. The token is passed to the function.
+        /// </summary>
+        /// <remarks>
+        /// An OperationCanceledException that the function throws while the token is not canceled
+        /// (for example an HttpClient timeout) becomes a Failure.
+        /// When <paramref name="allowCancelWaitCallback"/> is true, cancellation stops waiting for the function's task,
+        /// without forcibly stopping underlying work. When false, the task is awaited to completion.
+        /// </remarks>
         public static async Task<Result<T, Exception>> TryAsync<T>(
             Func<CancellationToken, Task<T>> func,
+            bool allowCancelWaitCallback,
+            CancellationToken token)
+        {
+            T value;
+
+            try
+            {
+                token.ThrowIfCancellationRequested();
+
+                value = await func(token).WaitAsync(token, allowCancelWaitCallback);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                return Result<T, Exception>.Failure(ex);
+            }
+
+            return Result<T, Exception>.Success(value);
+        }
+
+        /// <summary>
+        /// Executes the asynchronous, value-less function and captures any thrown exception as a Failure.
+        /// Cancellation requested through <paramref name="token"/> is NOT captured and propagates to the caller.
+        /// A pre-canceled token prevents invocation. The token is passed to the function.
+        /// Returns a successful Result of <see cref="Unit"/> when the function completes.
+        /// </summary>
+        /// <remarks>
+        /// Cancellation does not stop waiting for the function's task. An OperationCanceledException that the
+        /// function throws while the token is not canceled (for example an HttpClient timeout) becomes a Failure.
+        /// </remarks>
+        public static Task<Result<Unit, Exception>> TryAsync(
+            Func<CancellationToken, Task> func,
+            CancellationToken token)
+        {
+            return TryAsync(func, allowCancelWaitCallback: false, token: token);
+        }
+
+        /// <summary>
+        /// Executes the asynchronous, value-less function and captures any thrown exception as a Failure.
+        /// Cancellation requested through <paramref name="token"/> is NOT captured and propagates to the caller.
+        /// A pre-canceled token prevents invocation. The token is passed to the function.
+        /// Returns a successful Result of <see cref="Unit"/> when the function completes.
+        /// </summary>
+        /// <remarks>
+        /// An OperationCanceledException that the function throws while the token is not canceled
+        /// (for example an HttpClient timeout) becomes a Failure.
+        /// When <paramref name="allowCancelWaitCallback"/> is true, cancellation stops waiting for the function's task,
+        /// without forcibly stopping underlying work. When false, the task is awaited to completion.
+        /// </remarks>
+        public static async Task<Result<Unit, Exception>> TryAsync(
+            Func<CancellationToken, Task> func,
+            bool allowCancelWaitCallback,
             CancellationToken token)
         {
             try
             {
-                return Result<T, Exception>.Success(await func(token).ConfigureAwait(false));
+                token.ThrowIfCancellationRequested();
+
+                await func(token).WaitAsync(token, allowCancelWaitCallback);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                return Result<T, Exception>.Failure(ex);
+                throw;
             }
+            catch (Exception ex)
+            {
+                return Result<Unit, Exception>.Failure(ex);
+            }
+
+            return Result<Unit, Exception>.Success(Unit.Value);
         }
     }
 }
