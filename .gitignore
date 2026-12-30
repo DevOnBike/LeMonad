@@ -271,3 +271,5 @@ out_temp/
 
 # Jetbrains Rider
 .idea/
+# Local agent notes (this computer only)
+CLAUDE.local.md
