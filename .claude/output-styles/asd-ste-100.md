@@ -67,6 +67,9 @@ A short sentence that hides a limitation is a failure of this style, not an appl
 
 This repository records real cases of this defect. Learn from them. An empty test hid its own emptiness and passed for months. A comment hid a deleted type and became a false design precedent. Do not let brevity remove evidence.
 
-## Why this file is in the repository and gitignored
+## This file is tracked
 
-`.gitignore` excludes `.claude/` completely. Git does not see this file until you run `git add -f`. A gitignored file can disappear at the next clone. This repository already lost a gitignored file this way once. Force-add this file if you copy this style to another repository.
+The `.claude/` files of this repository are tracked in git, this file included. Only
+`.claude/settings.local.json` and `CLAUDE.local.md` stay local to one computer. If you copy this style to a
+repository whose `.gitignore` excludes `.claude/`, add it with `git add -f`, or the file disappears at the
+next clone.

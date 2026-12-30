@@ -35,6 +35,96 @@ var message = FindUser(42).Match(
     onFailure: error => $"Oops: {error}");
 ```
 
+## What it shortens — before & after
+
+### The null/guard pyramid
+
+A typical endpoint: every step can come back empty or invalid, and each gets its own `if`:
+
+```csharp
+// before
+var user = await _users.FindAsync(id, ct);
+if (user is null)
+    return NotFound("User not found");
+
+var subscription = user.Subscription;
+if (subscription is null)
+    return NotFound("No subscription");
+
+if (!subscription.IsActive)
+    return Conflict("Subscription inactive");
+
+return Ok(subscription.PlanName);
+```
+
+```csharp
+// after — one pipeline; the first failure short-circuits, happy path reads top-down
+return (await _users.FindAsync(id, ct))
+    .ToResult("User not found")
+    .Bind(u => u.Subscription.ToResult("No subscription"))
+    .Ensure(s => s.IsActive, "Subscription inactive")
+    .Map(s => s.PlanName)
+    .Match<IActionResult>(plan => Ok(plan), error => UnprocessableEntity(error));
+```
+
+### Validation that reports ALL problems
+
+Exceptions (and early returns) stop at the first problem, so the user fixes errors one at a time:
+
+```csharp
+// before — manual error list bookkeeping
+var errors = new List<string>();
+if (string.IsNullOrWhiteSpace(dto.Name)) errors.Add("Name is required");
+if (dto.Age < 18) errors.Add("Must be an adult");
+if (!dto.Email.Contains('@')) errors.Add("Invalid email");
+if (errors.Count > 0)
+    return BadRequest(errors);
+
+var user = new User(dto.Name, dto.Age, dto.Email);
+```
+
+```csharp
+// after — Combine collects every error, no bookkeeping
+var user = new[]
+    {
+        dto.Name.Ensure(s => !string.IsNullOrWhiteSpace(s), "Name is required").ToUnit(),
+        dto.Age.Ensure(a => a >= 18, "Must be an adult").ToUnit(),
+        dto.Email.Ensure(e => e.Contains('@'), "Invalid email").ToUnit(),
+    }
+    .Combine()                                        // Failure carries ALL errors at once
+    .Map(_ => new User(dto.Name, dto.Age, dto.Email));
+```
+
+### Fallback chains without nested try/catch
+
+```csharp
+// before — the fallback logic is buried in catch blocks
+Config config;
+try
+{
+    config = await LoadFromServerAsync(ct);
+}
+catch (HttpRequestException)
+{
+    try
+    {
+        config = await LoadFromCacheAsync(ct);
+    }
+    catch (Exception)
+    {
+        config = Config.Default;
+    }
+}
+```
+
+```csharp
+// after — the fallback order IS the code
+var config = (await Result.TryAsync(ct => LoadFromServerAsync(ct), token)
+    .CompensateAsync((_, ct) => Result.TryAsync(c => LoadFromCacheAsync(c), ct), token)
+    .OrElseAsync(Config.Default, token))
+    .Value;   // OrElse guarantees success, so Value is safe here
+```
+
 ### Transforming and chaining
 
 ```csharp

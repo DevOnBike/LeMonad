@@ -2,6 +2,9 @@
 
 Guidance for Claude Code when working in this repository.
 
+How an agent works here (the same rules for each tool): @AGENTS.md
+`.claude/rules/` has the details for each part of the code; `REVIEW.md` says what a review reports.
+
 ## What this is
 
 LeMonad (`DevOnBike.LeMonad` on NuGet) is a small, dependency-free C# library providing a

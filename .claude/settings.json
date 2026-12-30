@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "allow": [
+      "Bash(dotnet --version)",
+      "Bash(dotnet --list-sdks)",
+      "Bash(dotnet restore *)",
+      "Bash(dotnet build *)",
+      "Bash(dotnet test *)",
+      "Bash(dotnet pack *)",
+      "Bash(dotnet list *)",
+      "PowerShell(dotnet --version)",
+      "PowerShell(dotnet --list-sdks)",
+      "PowerShell(dotnet restore *)",
+      "PowerShell(dotnet build *)",
+      "PowerShell(dotnet test *)",
+      "PowerShell(dotnet pack *)",
+      "PowerShell(dotnet list *)"
+    ],
+    "ask": [
+      "Bash(git push *)",
+      "Bash(git -C * push *)",
+      "Bash(git tag *)",
+      "Bash(dotnet nuget push *)",
+      "Bash(dotnet publish *)",
+      "Bash(gh workflow run *)",
+      "Bash(gh secret *)",
+      "Bash(gh release *)",
+      "PowerShell(git push *)",
+      "PowerShell(git -C * push *)",
+      "PowerShell(git tag *)",
+      "PowerShell(dotnet nuget push *)",
+      "PowerShell(dotnet publish *)",
+      "PowerShell(gh workflow run *)",
+      "PowerShell(gh secret *)",
+      "PowerShell(gh release *)"
+    ],
+    "deny": [
+      "Read(//**/*.pfx)",
+      "Read(//**/*.p12)",
+      "Read(//**/*.snk)",
+      "Read(//**/*.key)",
+      "Read(//**/secrets.json)",
+      "Read(//**/.env)",
+      "Read(~/.ssh/**)"
+    ]
+  }
+}
