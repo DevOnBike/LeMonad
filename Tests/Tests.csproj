@@ -3,7 +3,6 @@
 		<TargetFrameworks>net10.0;net11.0</TargetFrameworks>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
-		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
 		<IsPackable>false</IsPackable>
 		<RootNamespace>DevOnBike.LeMonad.Tests</RootNamespace>
 		<AssemblyName>DevOnBike.LeMonad.Tests</AssemblyName>

@@ -1,0 +1,15 @@
+<Project>
+
+  <!-- Applies to every project in the repository (Main, Tests, Benchmarks). -->
+  <PropertyGroup>
+    <!-- One switch for all projects; Benchmarks had none before. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+
+    <!-- Fail restore on known vulnerabilities in direct AND transitive packages.
+         The library itself has zero dependencies; this guards Tests and Benchmarks. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsAsErrors>
+  </PropertyGroup>
+
+</Project>

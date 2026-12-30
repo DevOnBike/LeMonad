@@ -267,7 +267,7 @@
 
             await task.HandleFailureAsync(async (e, ct) =>
             {
-                await Task.Delay(1);
+                await Task.Delay(1, ct);
                 log = e;
             }, _ct);
 
