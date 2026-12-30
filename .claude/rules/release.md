@@ -6,6 +6,8 @@ paths:
 
 # Release and CI
 
+- Every released version has a section in `CHANGELOG.md`, written when the change lands, not at release
+  time. `<PackageReleaseNotes>` in the csproj points at that file; keep the link alive.
 - The version lives in `<Version>` in `Sources/Main/Main.csproj`. The bump follows behaviour, not size:
   - **patch** — no observable behaviour changes (docs, internals, performance);
   - **minor** — new API, or a behavioural change in an edge case that the change documents;

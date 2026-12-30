@@ -16,8 +16,9 @@ step that acts outside the repository waits for the word of the owner.
    behaviour change, major = consumers must change code (ask first). With an argument, use `$ARGUMENTS`.
 
 2. **The package content is current.** `README.md` (packed) describes the surface being released;
-   `CLAUDE.md` matches. `dotnet pack Sources/Main/Main.csproj -c Release` succeeds and names the new
-   version in the nupkg file name.
+   `CLAUDE.md` matches. `CHANGELOG.md` has a section for the version, with today's date in place of
+   "unreleased". `dotnet pack Sources/Main/Main.csproj -c Release` succeeds and names the new version in
+   the nupkg file name.
 
 3. **Verify:** the `/verify` skill — Release, zero warnings, both frameworks green.
 
